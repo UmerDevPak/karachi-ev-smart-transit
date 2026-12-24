@@ -1,0 +1,144 @@
+/**
+ * Canonical TypeScript contracts for CodeStorm BRT & Peoples Bus EV Karachi (`codestorm-brt-khi-26`).
+ * Single source of truth shared across Commuter, Driver, Conductor, Depot Admin,
+ * and Gemini AI Copilot surfaces. Do NOT duplicate or rename fields elsewhere.
+ */
+
+export type UserRole = "commuter" | "driver" | "conductor" | "depot_admin";
+
+export type RouteId = "EV-1" | "EV-2" | "EV-3" | "EV-4" | "EV-5";
+
+export type CrowdStatus = "seats_available" | "standing" | "full";
+
+export type BusActiveStatus =
+  | "on_route"
+  | "charging_needed"
+  | "fallback_dispatched"
+  | "maintenance";
+
+export type DepotPowerSource = "KE_Grid" | "Solar_Backup" | "Offline";
+
+export type PaymentMethod = "Cash" | "QR_Wallet" | "Breeze_Card_Tap";
+
+/**
+ * Official SMTA Karachi EV distance-based fare tiers:
+ * - Rs. 80 for journeys <= 15 km
+ * - Rs. 120 for journeys > 15 km
+ */
+export type FareAmountPKR = 80 | 120;
+
+export const SMTA_FARE_THRESHOLD_KM = 15 as const;
+export const SMTA_FARE_BASE_PKR: FareAmountPKR = 80;
+export const SMTA_FARE_EXTENDED_PKR: FareAmountPKR = 120;
+
+export interface UserProfile {
+  uid: string;
+  email: string | null;
+  displayName: string;
+  role: UserRole;
+  isAnonymous: boolean;
+  assignedRouteId?: RouteId;
+  assignedBusId?: string;
+  breezeCardNumber?: string;
+  breezeBalancePkr?: number;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface RouteStop {
+  id: string;
+  name: string;
+  urduName?: string;
+  lat: number;
+  lng: number;
+  kmFromOrigin: number;
+  isBreezeTransfer?: boolean;
+}
+
+export interface TransitRoute {
+  id: RouteId;
+  code: RouteId;
+  name: string;
+  origin: string;
+  destination: string;
+  totalDistanceKm: number;
+  baseFarePkr: 80;
+  extendedFarePkr: 120;
+  headwayMinutes: number;
+  isActive: boolean;
+  colorHex: string;
+  stops: RouteStop[];
+  polyline: [number, number][];
+  detourNotice?: string;
+}
+
+export interface BusTelemetry {
+  id: string;
+  fleetNumber: string;
+  routeId: RouteId;
+  driverUid?: string;
+  driverName: string;
+  lat: number;
+  lng: number;
+  headingDeg: number;
+  speedKmh: number;
+  batteryPercent: number;
+  estimatedRangeKm: number;
+  crowdStatus: CrowdStatus;
+  passengerCount: number;
+  capacity: number;
+  currentStopIndex: number;
+  nextStopId: string;
+  nextStopName: string;
+  etaMinutes: number;
+  activeStatus: BusActiveStatus;
+  isHybridFallback?: boolean;
+  assignedDepotId?: string | null;
+  acEnabled: boolean;
+  updatedAt: string;
+}
+
+export interface ChargingDepot {
+  id: string;
+  name: string;
+  lat: number;
+  lng: number;
+  totalChargers: number;
+  availableChargers: number;
+  powerSource: DepotPowerSource;
+  gridVoltageKv: number;
+  solarReservePct: number;
+  activeLoadKw: number;
+  loadSheddingWindow?: string;
+  updatedAt: string;
+}
+
+export interface TicketRecord {
+  id: string;
+  routeId: RouteId;
+  busId: string;
+  conductorUid: string;
+  passengerUid?: string;
+  originStopName: string;
+  destinationStopName: string;
+  distanceKm: number;
+  farePkr: FareAmountPKR;
+  paymentMethod: PaymentMethod;
+  breezeCardId?: string;
+  status: "issued" | "validated" | "synced" | "voided";
+  issuedAt: string;
+}
+
+export interface CopilotChatRequest {
+  buses: BusTelemetry[];
+  routes: TransitRoute[];
+  chargingDepots: ChargingDepot[];
+  userQuery: string;
+}
+
+export interface CopilotChatResponse {
+  reply: string;
+  model: string;
+  provider?: "vertexai" | "gemini_api_fallback" | "gemini_api";
+  timestamp: string;
+}

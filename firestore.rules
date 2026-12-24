@@ -1,0 +1,581 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Project: codestorm-brt-khi-26 (CodeStorm BRT Karachi)
+// Database: (default) Cloud Firestore (Native Mode)
+//
+// Security & Hackathon Live Judging Policy:
+//   - Default deny on all unmatched paths (`match /{document=**}`).
+//   - All client reads require Firebase Authentication (`request.auth != null`),
+//     supporting Email/Password and 1-click Anonymous Guest Judge sessions.
+//   - Note on PII / Users: For live hackathon judging, authenticated reads are
+//     enabled across `users`, `buses`, `routes`, `chargingDepots`, and `tickets`.
+//     Before production rollout, restrict `users/{uid}` reads to `isOwner(uid) || isDepotAdmin()`
+//     and separate public crew metadata from private PII.
+//   - All writes enforce strict schema validation (Validator Function Pattern on
+//     BOTH `create` and `update`), explicit field allowlists, type safety, string/list
+//     size limits, numeric range bounds, enum checks, and immutable field protection.
+//   - Anonymous Guest Judge (`sign_in_provider == 'anonymous'`) is permitted to
+//     exercise demo role-switching and live operational writes, while destructive
+//     `delete` privileges remain restricted to non-anonymous `depot_admin` accounts.
+//
+// Collection: users/{uid} (UserProfile)
+//   - uid: string (required, immutable, == uid, 1..128 chars)
+//   - email: string | null (required key, null or valid email 3..254 chars)
+//   - displayName: string (required, 1..80 chars)
+//   - role: string (required, in ['commuter', 'driver', 'conductor', 'depot_admin'])
+//   - isAnonymous: bool (required, immutable, matches auth provider on owner create)
+//   - assignedRouteId: string (optional, in ['EV-1', 'EV-2', 'EV-3', 'EV-4', 'EV-5'])
+//   - assignedBusId: string (optional, 1..64 chars)
+//   - breezeCardNumber: string (optional, 4..32 chars)
+//   - breezeBalancePkr: number (optional, 0..100000)
+//   - createdAt: string | timestamp (required, immutable, ISO-8601 <= 40 chars or timestamp)
+//   - updatedAt: string | timestamp (optional, ISO-8601 <= 40 chars or timestamp)
+//
+// Collection: buses/{busId} (BusTelemetry)
+//   - id: string (required, immutable, == busId, 1..64 chars)
+//   - fleetNumber: string (required, 1..32 chars)
+//   - routeId: string (required, in ['EV-1', 'EV-2', 'EV-3', 'EV-4', 'EV-5'])
+//   - driverUid: string (optional, 1..128 chars)
+//   - driverName: string (required, 1..80 chars)
+//   - lat: number (required, -90..90)
+//   - lng: number (required, -180..180)
+//   - headingDeg: number (required, 0..360)
+//   - speedKmh: number (required, 0..140)
+//   - batteryPercent: number (required, 0..100)
+//   - estimatedRangeKm: number (required, 0..600)
+//   - crowdStatus: string (required, in ['seats_available', 'standing', 'full'])
+//   - passengerCount: number (required, 0..120)
+//   - capacity: number (required, 1..120)
+//   - currentStopIndex: int (required, 0..200)
+//   - nextStopId: string (required, 1..64 chars)
+//   - nextStopName: string (required, 1..120 chars)
+//   - etaMinutes: number (required, 0..240)
+//   - activeStatus: string (required, in ['on_route', 'charging_needed', 'fallback_dispatched', 'maintenance'])
+//   - isHybridFallback: bool (optional)
+//   - assignedDepotId: string | null (optional, 1..64 chars if string)
+//   - acEnabled: bool (required)
+//   - updatedAt: string | timestamp (required, ISO-8601 <= 40 chars or timestamp)
+//
+// Collection: routes/{routeId} (TransitRoute)
+//   - id: string (required, immutable, == routeId, in ['EV-1', 'EV-2', 'EV-3', 'EV-4', 'EV-5'])
+//   - code: string (required, immutable, == id, in ['EV-1', 'EV-2', 'EV-3', 'EV-4', 'EV-5'])
+//   - name: string (required, 1..120 chars)
+//   - origin: string (required, 1..100 chars)
+//   - destination: string (required, 1..100 chars)
+//   - totalDistanceKm: number (required, > 0 && <= 200)
+//   - baseFarePkr: number (required, == 80)
+//   - extendedFarePkr: number (required, == 120)
+//   - headwayMinutes: number (required, 1..180)
+//   - isActive: bool (required)
+//   - colorHex: string (required, hex color #RGB or #RRGGBB)
+//   - stops: list (required, <= 100 items)
+//   - polyline: list (required, <= 500 items)
+//   - detourNotice: string (optional, 0..500 chars)
+//
+// Collection: chargingDepots/{depotId} (ChargingDepot)
+//   - id: string (required, immutable, == depotId, 1..64 chars)
+//   - name: string (required, 1..100 chars)
+//   - lat: number (required, -90..90)
+//   - lng: number (required, -180..180)
+//   - totalChargers: number (required, 1..100)
+//   - availableChargers: number (required, 0..totalChargers)
+//   - powerSource: string (required, in ['KE_Grid', 'Solar_Backup', 'Offline'])
+//   - gridVoltageKv: number (required, 0..50)
+//   - solarReservePct: number (required, 0..100)
+//   - activeLoadKw: number (required, 0..10000)
+//   - loadSheddingWindow: string (optional, 1..100 chars)
+//   - updatedAt: string | timestamp (required, ISO-8601 <= 40 chars or timestamp)
+//
+// Collection: tickets/{ticketId} (TicketRecord)
+//   - id: string (required, immutable, == ticketId, 1..64 chars)
+//   - routeId: string (required, immutable, in ['EV-1', 'EV-2', 'EV-3', 'EV-4', 'EV-5'])
+//   - busId: string (required, immutable, 1..64 chars)
+//   - conductorUid: string (required, immutable, 1..128 chars)
+//   - passengerUid: string (optional, 1..128 chars)
+//   - originStopName: string (required, 1..120 chars)
+//   - destinationStopName: string (required, 1..120 chars)
+//   - distanceKm: number (required, 0..200)
+//   - farePkr: number (required, immutable, in [80, 120])
+//   - paymentMethod: string (required, immutable, in ['Cash', 'QR_Wallet', 'Breeze_Card_Tap'])
+//   - breezeCardId: string (optional, 4..64 chars)
+//   - status: string (required, in ['issued', 'validated', 'synced', 'voided'])
+//   - issuedAt: string | timestamp (required, immutable, ISO-8601 <= 40 chars or timestamp)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isGuestJudge() {
+      return isAuthenticated() &&
+             ('firebase' in request.auth.token) &&
+             ('sign_in_provider' in request.auth.token.firebase) &&
+             request.auth.token.firebase.sign_in_provider == 'anonymous';
+    }
+
+    function hasRole(allowedRoles) {
+      return isAuthenticated() &&
+             exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in allowedRoles;
+    }
+
+    function isDepotAdmin() {
+      return isAuthenticated() &&
+             (('admin' in request.auth.token && request.auth.token.admin == true) ||
+              (!isGuestJudge() && hasRole(['depot_admin'])));
+    }
+
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+             request.resource.data.uid == request.auth.uid;
+    }
+
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+             request.resource.data.uid == resource.data.uid;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidOptionalString(data, field, minLen, maxLen) {
+      return !(field in data) || isValidString(data[field], minLen, maxLen);
+    }
+
+    function isValidNumberRange(val, minVal, maxVal) {
+      return val is number && val >= minVal && val <= maxVal;
+    }
+
+    function isValidOptionalNumberRange(data, field, minVal, maxVal) {
+      return !(field in data) || isValidNumberRange(data[field], minVal, maxVal);
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+             email.size() >= 3 &&
+             email.size() <= 254 &&
+             email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidDateValue(val) {
+      return val is timestamp ||
+             (val is string &&
+              val.size() >= 10 &&
+              val.size() <= 40 &&
+              val.matches("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?(Z|[+-]\\d{2}:\\d{2})?$"));
+    }
+
+    function isValidHexColor(val) {
+      return val is string && val.matches("^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$");
+    }
+
+    function isValidRouteId(routeId) {
+      return routeId in ['EV-1', 'EV-2', 'EV-3', 'EV-4', 'EV-5'];
+    }
+
+    function isValidList(listVal, maxSize) {
+      return listVal is list && listVal.size() <= maxSize;
+    }
+
+    // ===============================================================
+    // Domain Validators (Invoked on BOTH create and update)
+    // ===============================================================
+
+    function isValidUserProfile(data, uid) {
+      return hasRequiredFields(['uid', 'email', 'displayName', 'role', 'isAnonymous', 'createdAt']) &&
+             hasOnlyAllowedFields([
+               'uid',
+               'email',
+               'displayName',
+               'role',
+               'isAnonymous',
+               'assignedRouteId',
+               'assignedBusId',
+               'breezeCardNumber',
+               'breezeBalancePkr',
+               'createdAt',
+               'updatedAt'
+             ]) &&
+             isValidString(data.uid, 1, 128) &&
+             data.uid == uid &&
+             (data.email == null || isValidEmail(data.email)) &&
+             isValidString(data.displayName, 1, 80) &&
+             data.role in ['commuter', 'driver', 'conductor', 'depot_admin'] &&
+             data.isAnonymous is bool &&
+             (!('assignedRouteId' in data) || isValidRouteId(data.assignedRouteId)) &&
+             isValidOptionalString(data, 'assignedBusId', 1, 64) &&
+             isValidOptionalString(data, 'breezeCardNumber', 4, 32) &&
+             isValidOptionalNumberRange(data, 'breezeBalancePkr', 0, 100000) &&
+             isValidDateValue(data.createdAt) &&
+             (!('updatedAt' in data) || isValidDateValue(data.updatedAt));
+    }
+
+    function isValidBusTelemetry(data, busId) {
+      return hasRequiredFields([
+               'id',
+               'fleetNumber',
+               'routeId',
+               'driverName',
+               'lat',
+               'lng',
+               'headingDeg',
+               'speedKmh',
+               'batteryPercent',
+               'estimatedRangeKm',
+               'crowdStatus',
+               'passengerCount',
+               'capacity',
+               'currentStopIndex',
+               'nextStopId',
+               'nextStopName',
+               'etaMinutes',
+               'activeStatus',
+               'acEnabled',
+               'updatedAt'
+             ]) &&
+             hasOnlyAllowedFields([
+               'id',
+               'fleetNumber',
+               'routeId',
+               'driverUid',
+               'driverName',
+               'lat',
+               'lng',
+               'headingDeg',
+               'speedKmh',
+               'batteryPercent',
+               'estimatedRangeKm',
+               'crowdStatus',
+               'passengerCount',
+               'capacity',
+               'currentStopIndex',
+               'nextStopId',
+               'nextStopName',
+               'etaMinutes',
+               'activeStatus',
+               'isHybridFallback',
+               'assignedDepotId',
+               'acEnabled',
+               'updatedAt'
+             ]) &&
+             isValidString(data.id, 1, 64) &&
+             data.id == busId &&
+             isValidString(data.fleetNumber, 1, 32) &&
+             isValidRouteId(data.routeId) &&
+             isValidOptionalString(data, 'driverUid', 1, 128) &&
+             isValidString(data.driverName, 1, 80) &&
+             isValidNumberRange(data.lat, -90, 90) &&
+             isValidNumberRange(data.lng, -180, 180) &&
+             isValidNumberRange(data.headingDeg, 0, 360) &&
+             isValidNumberRange(data.speedKmh, 0, 140) &&
+             isValidNumberRange(data.batteryPercent, 0, 100) &&
+             isValidNumberRange(data.estimatedRangeKm, 0, 600) &&
+             data.crowdStatus in ['seats_available', 'standing', 'full'] &&
+             isValidNumberRange(data.passengerCount, 0, 120) &&
+             isValidNumberRange(data.capacity, 1, 120) &&
+             data.currentStopIndex is int &&
+             data.currentStopIndex >= 0 &&
+             data.currentStopIndex <= 200 &&
+             isValidString(data.nextStopId, 1, 64) &&
+             isValidString(data.nextStopName, 1, 120) &&
+             isValidNumberRange(data.etaMinutes, 0, 240) &&
+             data.activeStatus in ['on_route', 'charging_needed', 'fallback_dispatched', 'maintenance'] &&
+             (!('isHybridFallback' in data) || data.isHybridFallback is bool) &&
+             (!('assignedDepotId' in data) || data.assignedDepotId == null || isValidString(data.assignedDepotId, 1, 64)) &&
+             data.acEnabled is bool &&
+             isValidDateValue(data.updatedAt);
+    }
+
+    function isValidTransitRoute(data, routeId) {
+      return hasRequiredFields([
+               'id',
+               'code',
+               'name',
+               'origin',
+               'destination',
+               'totalDistanceKm',
+               'baseFarePkr',
+               'extendedFarePkr',
+               'headwayMinutes',
+               'isActive',
+               'colorHex',
+               'stops',
+               'polyline'
+             ]) &&
+             hasOnlyAllowedFields([
+               'id',
+               'code',
+               'name',
+               'origin',
+               'destination',
+               'totalDistanceKm',
+               'baseFarePkr',
+               'extendedFarePkr',
+               'headwayMinutes',
+               'isActive',
+               'colorHex',
+               'stops',
+               'polyline',
+               'detourNotice'
+             ]) &&
+             isValidRouteId(data.id) &&
+             data.id == routeId &&
+             isValidRouteId(data.code) &&
+             data.code == data.id &&
+             isValidString(data.name, 1, 120) &&
+             isValidString(data.origin, 1, 100) &&
+             isValidString(data.destination, 1, 100) &&
+             data.totalDistanceKm is number &&
+             data.totalDistanceKm > 0 &&
+             data.totalDistanceKm <= 200 &&
+             data.baseFarePkr is number &&
+             data.baseFarePkr == 80 &&
+             data.extendedFarePkr is number &&
+             data.extendedFarePkr == 120 &&
+             isValidNumberRange(data.headwayMinutes, 1, 180) &&
+             data.isActive is bool &&
+             isValidHexColor(data.colorHex) &&
+             isValidList(data.stops, 100) &&
+             (data.stops.size() == 0 || data.stops[0] is map) &&
+             isValidList(data.polyline, 500) &&
+             isValidOptionalString(data, 'detourNotice', 0, 500);
+    }
+
+    function isValidChargingDepot(data, depotId) {
+      return hasRequiredFields([
+               'id',
+               'name',
+               'lat',
+               'lng',
+               'totalChargers',
+               'availableChargers',
+               'powerSource',
+               'gridVoltageKv',
+               'solarReservePct',
+               'activeLoadKw',
+               'updatedAt'
+             ]) &&
+             hasOnlyAllowedFields([
+               'id',
+               'name',
+               'lat',
+               'lng',
+               'totalChargers',
+               'availableChargers',
+               'powerSource',
+               'gridVoltageKv',
+               'solarReservePct',
+               'activeLoadKw',
+               'loadSheddingWindow',
+               'updatedAt'
+             ]) &&
+             isValidString(data.id, 1, 64) &&
+             data.id == depotId &&
+             isValidString(data.name, 1, 100) &&
+             isValidNumberRange(data.lat, -90, 90) &&
+             isValidNumberRange(data.lng, -180, 180) &&
+             isValidNumberRange(data.totalChargers, 1, 100) &&
+             isValidNumberRange(data.availableChargers, 0, data.totalChargers) &&
+             data.powerSource in ['KE_Grid', 'Solar_Backup', 'Offline'] &&
+             isValidNumberRange(data.gridVoltageKv, 0, 50) &&
+             isValidNumberRange(data.solarReservePct, 0, 100) &&
+             isValidNumberRange(data.activeLoadKw, 0, 10000) &&
+             isValidOptionalString(data, 'loadSheddingWindow', 1, 100) &&
+             isValidDateValue(data.updatedAt);
+    }
+
+    function isValidTicketRecord(data, ticketId) {
+      return hasRequiredFields([
+               'id',
+               'routeId',
+               'busId',
+               'conductorUid',
+               'originStopName',
+               'destinationStopName',
+               'distanceKm',
+               'farePkr',
+               'paymentMethod',
+               'status',
+               'issuedAt'
+             ]) &&
+             hasOnlyAllowedFields([
+               'id',
+               'routeId',
+               'busId',
+               'conductorUid',
+               'passengerUid',
+               'originStopName',
+               'destinationStopName',
+               'distanceKm',
+               'farePkr',
+               'paymentMethod',
+               'breezeCardId',
+               'status',
+               'issuedAt'
+             ]) &&
+             isValidString(data.id, 1, 64) &&
+             data.id == ticketId &&
+             isValidRouteId(data.routeId) &&
+             isValidString(data.busId, 1, 64) &&
+             isValidString(data.conductorUid, 1, 128) &&
+             isValidOptionalString(data, 'passengerUid', 1, 128) &&
+             isValidString(data.originStopName, 1, 120) &&
+             isValidString(data.destinationStopName, 1, 120) &&
+             isValidNumberRange(data.distanceKm, 0, 200) &&
+             data.farePkr in [80, 120] &&
+             data.paymentMethod in ['Cash', 'QR_Wallet', 'Breeze_Card_Tap'] &&
+             isValidOptionalString(data, 'breezeCardId', 4, 64) &&
+             data.status in ['issued', 'validated', 'synced', 'voided'] &&
+             isValidDateValue(data.issuedAt);
+    }
+
+    function canCreateTicket(data) {
+      return isGuestJudge() ||
+             isDepotAdmin() ||
+             (hasRole(['conductor']) && data.conductorUid == request.auth.uid) ||
+             (hasRole(['commuter']) && (!('passengerUid' in data) || data.passengerUid == request.auth.uid));
+    }
+
+    function isValidTicketTransition() {
+      // Once voided, a ticket cannot be un-voided in the audit trail.
+      return resource.data.status != 'voided' || request.resource.data.status == 'voided';
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // User profiles & live Judge Role Switcher state
+    match /users/{uid} {
+      allow read: if isAuthenticated();
+
+      allow create: if isValidUserProfile(request.resource.data, uid) &&
+                       (isDepotAdmin() ||
+                        (isOwner(uid) &&
+                         uidUnchanged() &&
+                         request.resource.data.isAnonymous == isGuestJudge() &&
+                         (isGuestJudge() || request.resource.data.role == 'commuter')));
+
+      allow update: if isValidUserProfile(request.resource.data, uid) &&
+                       uidNotModified() &&
+                       areImmutableFieldsUnchanged(['uid', 'isAnonymous', 'createdAt']) &&
+                       (isDepotAdmin() ||
+                        (isOwner(uid) &&
+                         (isGuestJudge() || request.resource.data.role == resource.data.role)));
+
+      allow delete: if isDepotAdmin();
+    }
+
+    // Real-time EV bus telemetry
+    match /buses/{busId} {
+      allow read: if isAuthenticated();
+
+      allow create: if (hasRole(['driver', 'depot_admin']) || isGuestJudge()) &&
+                       isValidBusTelemetry(request.resource.data, busId);
+
+      allow update: if isValidBusTelemetry(request.resource.data, busId) &&
+                       areImmutableFieldsUnchanged(['id']) &&
+                       (hasRole(['driver', 'depot_admin']) ||
+                        isGuestJudge() ||
+                        (hasRole(['conductor']) &&
+                         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['crowdStatus', 'passengerCount', 'updatedAt'])));
+
+      allow delete: if isDepotAdmin();
+    }
+
+    // Canonical Karachi Peoples Bus EV routes (EV-1..EV-5)
+    match /routes/{routeId} {
+      allow read: if isAuthenticated();
+
+      allow create: if (isDepotAdmin() || isGuestJudge()) &&
+                       isValidTransitRoute(request.resource.data, routeId);
+
+      allow update: if (isDepotAdmin() || isGuestJudge()) &&
+                       isValidTransitRoute(request.resource.data, routeId) &&
+                       areImmutableFieldsUnchanged(['id', 'code']);
+
+      allow delete: if isDepotAdmin();
+    }
+
+    // Charging depots, grid voltage, and solar reserve
+    match /chargingDepots/{depotId} {
+      allow read: if isAuthenticated();
+
+      allow create: if (isDepotAdmin() || isGuestJudge()) &&
+                       isValidChargingDepot(request.resource.data, depotId);
+
+      allow update: if isValidChargingDepot(request.resource.data, depotId) &&
+                       areImmutableFieldsUnchanged(['id']) &&
+                       (isDepotAdmin() ||
+                        isGuestJudge() ||
+                        (hasRole(['driver']) &&
+                         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['availableChargers', 'updatedAt']) &&
+                         math.abs(request.resource.data.availableChargers - resource.data.availableChargers) == 1));
+
+      allow delete: if isDepotAdmin();
+    }
+
+    // Breeze Card & Cash/QR digital ticket ledger (append/status-update audit trail)
+    match /tickets/{ticketId} {
+      allow read: if isAuthenticated();
+
+      allow create: if canCreateTicket(request.resource.data) &&
+                       isValidTicketRecord(request.resource.data, ticketId);
+
+      allow update: if isValidTicketRecord(request.resource.data, ticketId) &&
+                       areImmutableFieldsUnchanged([
+                         'id',
+                         'routeId',
+                         'busId',
+                         'conductorUid',
+                         'farePkr',
+                         'paymentMethod',
+                         'issuedAt'
+                       ]) &&
+                       isValidTicketTransition() &&
+                       (hasRole(['conductor', 'depot_admin']) ||
+                        isGuestJudge() ||
+                        (hasRole(['commuter']) &&
+                         'passengerUid' in resource.data &&
+                         resource.data.passengerUid == request.auth.uid &&
+                         request.resource.data.status in ['validated', 'synced']));
+
+      // Preserve ticket audit trail; void tickets via status update instead of deletion.
+      allow delete: if false;
+    }
+
+    // Default deny all other paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
