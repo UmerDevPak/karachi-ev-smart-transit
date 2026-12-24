@@ -11,6 +11,7 @@ import {
 } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
 import { calculateSmtaFarePkr, getDistanceKm } from "@/lib/haversine";
+import { applyConcession } from "@/lib/routePlanner";
 import {
   BUS_MAX_CAPACITY,
   BUS_WOMEN_SEATS_MAX,
@@ -19,6 +20,8 @@ import {
   type CrowdStatus,
   type DepotPowerSource,
   type GuardianReply,
+  type JourneyPlan,
+  type PassengerCategory,
   type PaymentMethod,
   type RouteId,
   type SharedTrip,
@@ -47,6 +50,21 @@ export const TRAFFIC_DELAY_MINS: Record<TrafficLevel, number> = {
   heavy_gridlock: 12,
 };
 
+/** Stops left to ride, including the trip to the terminus and back if needed. */
+export function countStopsAway(
+  busStopIndex: number,
+  targetIndex: number,
+  totalStops: number,
+  direction: 1 | -1 = 1
+): number {
+  if (totalStops < 2) return 99;
+  const lap = 2 * (totalStops - 1);
+  // Unroll the line into one lap: out along it, then back.
+  const at = direction === 1 ? busStopIndex : lap - busStopIndex;
+  const ahead = (position: number) => (((position - at) % lap) + lap) % lap;
+  return Math.min(ahead(targetIndex), ahead(lap - targetIndex));
+}
+
 /**
  * Computes Safar-Guard trip proximity status along a route.
  * Preserves `"arrived"` and `"picked_up"` states across simulator loop ticks.
@@ -57,20 +75,20 @@ export function computeSharedTripStatus(
   busLng: number,
   route: TransitRoute | undefined,
   destinationStopIndex: number,
-  currentStatus?: SharedTripStatus
+  currentStatus?: SharedTripStatus,
+  direction: 1 | -1 = 1
 ): SharedTripStatus {
   if (currentStatus === "picked_up") return "picked_up";
   if (currentStatus === "arrived") return "arrived";
 
   if (busStopIndex === destinationStopIndex) return "arrived";
 
-  const totalStops = route?.stops.length ?? 0;
-  const stopsAway =
-    destinationStopIndex >= busStopIndex
-      ? destinationStopIndex - busStopIndex
-      : totalStops > 0
-        ? totalStops - busStopIndex + destinationStopIndex
-        : 99;
+  const stopsAway = countStopsAway(
+    busStopIndex,
+    destinationStopIndex,
+    route?.stops.length ?? 0,
+    direction
+  );
 
   const destStop = route?.stops[destinationStopIndex];
   const distKm = destStop
@@ -115,7 +133,9 @@ export async function startSharedTrip(
     input.bus.lat,
     input.bus.lng,
     input.route,
-    safeDestIdx
+    safeDestIdx,
+    undefined,
+    input.bus.direction ?? 1
   );
 
   const trip: SharedTrip = {
@@ -162,7 +182,8 @@ export async function syncSharedTripsForBusState(
   stopIndex: number,
   lat: number,
   lng: number,
-  route?: TransitRoute
+  route?: TransitRoute,
+  direction: 1 | -1 = 1
 ): Promise<void> {
   try {
     const snap = await getDocs(
@@ -183,7 +204,8 @@ export async function syncSharedTripsForBusState(
         lng,
         route,
         trip.destinationStopIndex,
-        trip.status
+        trip.status,
+        direction
       );
       if (nextStatus !== trip.status) {
         batch.update(doc(db, "sharedTrips", trip.id), {
@@ -202,6 +224,123 @@ export async function syncSharedTripsForBusState(
   }
 }
 
+interface BusPosition {
+  stopIndex: number;
+  lat: number;
+  lng: number;
+  direction: 1 | -1;
+}
+
+/** Adds one rider to the bus and keeps crowd status and women's seats in step. */
+async function boardPassenger(
+  busId: string,
+  nowIso: string
+): Promise<BusPosition | null> {
+  const busRef = doc(db, "buses", busId);
+  return runTransaction(db, async (tx) => {
+    const busSnap = await tx.get(busRef);
+    if (!busSnap.exists()) return null;
+    const bus = busSnap.data() as BusTelemetry;
+    const nextCount = Math.min(BUS_MAX_CAPACITY, (bus.passengerCount ?? 0) + 1);
+    const currentWomen =
+      typeof bus.womenSeatsAvailable === "number" ? bus.womenSeatsAvailable : 6;
+
+    tx.update(busRef, {
+      passengerCount: nextCount,
+      crowdStatus: deriveCrowdStatus(nextCount),
+      womenSeatsAvailable:
+        nextCount >= 58
+          ? 0
+          : nextCount % 4 === 0
+            ? Math.max(0, currentWomen - 1)
+            : currentWomen,
+      updatedAt: nowIso,
+    });
+    return {
+      stopIndex: bus.currentStopIndex,
+      lat: bus.lat,
+      lng: bus.lng,
+      direction: bus.direction ?? 1,
+    };
+  });
+}
+
+/** Marks passes a rider bought in the app, before any conductor sees them. */
+export const SELF_SERVICE_UID = "self-service";
+
+/** Creates the rider's QR pass for a planned trip, including a two-bus trip. */
+export async function createBoardingPass(
+  plan: JourneyPlan,
+  passengerCategory: PassengerCategory
+): Promise<TicketRecord> {
+  const [first, second] = plan.legs;
+  const last = second ?? first;
+  const { payPkr, subsidyPkr } = applyConcession(
+    plan.combinedFarePkr,
+    passengerCategory
+  );
+  const uid = auth.currentUser?.uid;
+  const id = `pass-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  const record: TicketRecord = {
+    id,
+    routeId: first.routeId,
+    busId: first.busId ?? "any",
+    conductorUid: SELF_SERVICE_UID,
+    ...(uid ? { passengerUid: uid } : {}),
+    originStopName: first.boardStop.name,
+    destinationStopName: last.dropStop.name,
+    distanceKm: plan.rideDistanceKm,
+    farePkr: payPkr,
+    passengerCategory,
+    subsidyPkr,
+    ...(second && plan.transfer
+      ? {
+          transferRouteId: second.routeId,
+          transferStopName: plan.transfer.toStop.name,
+        }
+      : {}),
+    paymentMethod: "QR_Wallet",
+    status: "issued",
+    issuedAt: new Date().toISOString(),
+  };
+  await setDoc(doc(db, "tickets", id), record);
+  return record;
+}
+
+/**
+ * A pass goes issued -> validated on its first bus. A two-bus pass then goes
+ * validated -> synced on the second.
+ */
+export function passNeedsCheckOn(ticket: TicketRecord, routeId: RouteId): boolean {
+  if (ticket.conductorUid !== SELF_SERVICE_UID) return false;
+  return (
+    (ticket.status === "issued" && ticket.routeId === routeId) ||
+    (ticket.status === "validated" && ticket.transferRouteId === routeId)
+  );
+}
+
+export async function verifyBoardingPass(
+  ticketId: string,
+  bus: BusTelemetry
+): Promise<void> {
+  const ref = doc(db, "tickets", ticketId);
+  const nowIso = new Date().toISOString();
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists()) throw new Error("This pass no longer exists.");
+    const ticket = snap.data() as TicketRecord;
+    if (!passNeedsCheckOn(ticket, bus.routeId)) {
+      throw new Error("This pass was already checked or is for another line.");
+    }
+    tx.update(ref, {
+      status: ticket.status === "issued" ? "validated" : "synced",
+      verifiedByBusId: bus.id,
+      verifiedAt: nowIso,
+    });
+  });
+  await boardPassenger(bus.id, nowIso);
+}
+
 export interface IssueTicketInput {
   routeId: RouteId;
   busId: string;
@@ -211,6 +350,7 @@ export interface IssueTicketInput {
   paymentMethod: PaymentMethod;
   breezeCardId?: string;
   isOffPeak?: boolean;
+  passengerCategory?: PassengerCategory;
   route?: TransitRoute;
 }
 
@@ -219,7 +359,11 @@ export async function issueTicket(
 ): Promise<TicketRecord> {
   const uid = auth.currentUser?.uid ?? "demo-conductor";
   const ticketId = `tkt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-  const farePkr = calculateSmtaFarePkr(input.distanceKm);
+  const passengerCategory = input.passengerCategory ?? "regular";
+  const { payPkr: farePkr, subsidyPkr } = applyConcession(
+    calculateSmtaFarePkr(input.distanceKm),
+    passengerCategory
+  );
   const nowIso = new Date().toISOString();
 
   const record: TicketRecord = {
@@ -231,6 +375,8 @@ export async function issueTicket(
     destinationStopName: input.destinationStopName,
     distanceKm: Math.round(input.distanceKm * 10) / 10,
     farePkr,
+    passengerCategory,
+    subsidyPkr,
     paymentMethod: input.paymentMethod,
     status: input.paymentMethod === "Breeze_Card_Tap" ? "synced" : "issued",
     issuedAt: nowIso,
@@ -241,38 +387,7 @@ export async function issueTicket(
 
   await setDoc(doc(db, "tickets", ticketId), record);
 
-  // Auto-increment passengerCount & auto-sync crowdStatus on the bus.
-  let syncedBusState: { stopIndex: number; lat: number; lng: number } | null =
-    null;
-  const busRef = doc(db, "buses", input.busId);
-  await runTransaction(db, async (tx) => {
-    const busSnap = await tx.get(busRef);
-    if (!busSnap.exists()) return;
-    const bus = busSnap.data() as BusTelemetry;
-    const nextCount = Math.min(BUS_MAX_CAPACITY, (bus.passengerCount ?? 0) + 1);
-    const nextCrowd = deriveCrowdStatus(nextCount);
-    const currentWomen =
-      typeof bus.womenSeatsAvailable === "number" ? bus.womenSeatsAvailable : 6;
-    const nextWomen =
-      nextCount >= 58
-        ? 0
-        : nextCount % 4 === 0
-          ? Math.max(0, currentWomen - 1)
-          : currentWomen;
-
-    syncedBusState = {
-      stopIndex: bus.currentStopIndex,
-      lat: bus.lat,
-      lng: bus.lng,
-    };
-
-    tx.update(busRef, {
-      passengerCount: nextCount,
-      crowdStatus: nextCrowd,
-      womenSeatsAvailable: nextWomen,
-      updatedAt: nowIso,
-    });
-  });
+  const syncedBusState = await boardPassenger(input.busId, nowIso);
 
   // Sync active Safar-Guard trips when QR_Wallet or Breeze_Card_Tap boarding occurs.
   if (
@@ -280,14 +395,14 @@ export async function issueTicket(
     (input.paymentMethod === "QR_Wallet" ||
       input.paymentMethod === "Breeze_Card_Tap")
   ) {
-    const state: { stopIndex: number; lat: number; lng: number } =
-      syncedBusState;
+    const state = syncedBusState;
     await syncSharedTripsForBusState(
       input.busId,
       state.stopIndex,
       state.lat,
       state.lng,
-      input.route
+      input.route,
+      state.direction
     );
   }
 
@@ -467,84 +582,113 @@ export async function toggleHybridFallback(
   });
 }
 
+/** Share of the gap between two stops a bus covers per simulator tick. */
+const STEP_SHARE = 0.34;
+
 /**
- * Advances active buses smoothly along their assigned TransitRoute stops
- * and updates any active Safar-Guard `sharedTrips` proximity statuses.
- * Designed to run at >= 1500ms intervals per AGENTS.md Blaze throttle guardrails.
+ * Moves every active bus part of the way to its next stop, turning round at the
+ * ends of the line. Run at >= 1500ms intervals per AGENTS.md.
  */
 export async function stepBusesAlongRoutes(
   buses: BusTelemetry[],
   routes: TransitRoute[]
 ): Promise<void> {
-  if (buses.length === 0 || routes.length === 0) return;
-
-  const routeMap = new Map<string, TransitRoute>();
-  for (const r of routes) routeMap.set(r.id, r);
-
   const nowIso = new Date().toISOString();
-  const batch = writeBatch(db);
-  const stepped: {
-    id: string;
-    nextIdx: number;
-    lat: number;
-    lng: number;
-    route: TransitRoute;
-  }[] = [];
+  const updates: { id: string; data: Partial<BusTelemetry> }[] = [];
+  const arrivals: { bus: BusTelemetry; index: number; route: TransitRoute; direction: 1 | -1 }[] = [];
 
   for (const bus of buses) {
     if (bus.activeStatus === "maintenance") continue;
-    const route = routeMap.get(bus.routeId);
+    const route = routes.find((r) => r.id === bus.routeId);
     if (!route || route.stops.length < 2) continue;
 
-    const currentIdx = bus.currentStopIndex % route.stops.length;
-    const nextIdx = (currentIdx + 1) % route.stops.length;
-    const targetStop = route.stops[nextIdx];
-    const upcomingStop = route.stops[(nextIdx + 1) % route.stops.length];
+    const last = route.stops.length - 1;
+    const at = Math.min(Math.max(bus.currentStopIndex, 0), last);
+    let direction: 1 | -1 = bus.direction ?? 1;
+    if (at + direction > last || at + direction < 0) {
+      direction = direction === 1 ? -1 : 1;
+    }
 
-    const nextBattery = Math.max(5, bus.batteryPercent - 1);
-    const nextStatus = bus.isHybridFallback
-      ? "fallback_dispatched"
-      : nextBattery < 25
-        ? "charging_needed"
-        : "on_route";
+    const from = route.stops[at];
+    const to = route.stops[at + direction];
+    const gap = getDistanceKm(from.lat, from.lng, to.lat, to.lng);
+    const left = getDistanceKm(bus.lat, bus.lng, to.lat, to.lng);
+    const share = gap > 0 ? Math.max(0, 1 - left / gap) + STEP_SHARE : 1;
+    const arrived = share >= 0.98;
 
-    const baseEta = 3 + (nextIdx % 4);
-    const delayMins = bus.delayMins ?? 0;
+    const index = arrived ? at + direction : at;
+    if (arrived && (index === last || index === 0)) {
+      direction = index === 0 ? 1 : -1;
+    }
+    const next = route.stops[index + direction];
+    const battery = arrived
+      ? Math.max(5, bus.batteryPercent - 1)
+      : bus.batteryPercent;
+    const kmLeft =
+      Math.abs(next.kmFromOrigin - route.stops[index].kmFromOrigin) *
+      (arrived ? 1 : 1 - share);
 
-    batch.update(doc(db, "buses", bus.id), {
-      lat: targetStop.lat,
-      lng: targetStop.lng,
-      currentStopIndex: nextIdx,
-      nextStopId: upcomingStop.id,
-      nextStopName: upcomingStop.name,
-      etaMinutes: baseEta + Math.round(delayMins / 2),
-      speedKmh:
-        bus.trafficAhead === "heavy_gridlock"
-          ? 12
-          : bus.trafficAhead === "moderate"
-            ? 24
-            : 28 + ((nextIdx * 5) % 14),
-      batteryPercent: nextBattery,
-      estimatedRangeKm: nextBattery * 2,
-      activeStatus: nextStatus,
-      updatedAt: nowIso,
-    });
-
-    stepped.push({
+    updates.push({
       id: bus.id,
-      nextIdx,
-      lat: targetStop.lat,
-      lng: targetStop.lng,
-      route,
+      data: {
+        lat: arrived ? to.lat : from.lat + (to.lat - from.lat) * share,
+        lng: arrived ? to.lng : from.lng + (to.lng - from.lng) * share,
+        headingDeg: headingBetween(from, to),
+        direction,
+        currentStopIndex: index,
+        nextStopId: next.id,
+        nextStopName: next.name,
+        etaMinutes:
+          Math.max(1, Math.round((kmLeft / 22) * 60)) + (bus.delayMins ?? 0),
+        speedKmh:
+          bus.trafficAhead === "heavy_gridlock"
+            ? 12
+            : bus.trafficAhead === "moderate"
+              ? 24
+              : 32 + ((index * 5) % 14),
+        batteryPercent: battery,
+        estimatedRangeKm: battery * 2,
+        activeStatus: bus.isHybridFallback
+          ? "fallback_dispatched"
+          : battery < 25
+            ? "charging_needed"
+            : "on_route",
+        updatedAt: nowIso,
+      },
     });
+    if (arrived) arrivals.push({ bus, index, route, direction });
   }
 
-  if (stepped.length > 0) {
-    await batch.commit();
-    await Promise.all(
-      stepped.map((s) =>
-        syncSharedTripsForBusState(s.id, s.nextIdx, s.lat, s.lng, s.route)
-      )
-    );
+  // Security rules cap the work done per request, so commit a few at a time.
+  const commits: Promise<void>[] = [];
+  for (let i = 0; i < updates.length; i += 4) {
+    const batch = writeBatch(db);
+    for (const u of updates.slice(i, i + 4)) {
+      batch.update(doc(db, "buses", u.id), u.data);
+    }
+    commits.push(batch.commit());
   }
+  await Promise.all(commits);
+
+  await Promise.all(
+    arrivals.map(({ bus, index, route, direction }) =>
+      syncSharedTripsForBusState(
+        bus.id,
+        index,
+        route.stops[index].lat,
+        route.stops[index].lng,
+        route,
+        direction
+      )
+    )
+  );
+}
+
+function headingBetween(
+  a: { lat: number; lng: number },
+  b: { lat: number; lng: number }
+): number {
+  const dx = (b.lng - a.lng) * Math.cos((a.lat * Math.PI) / 180);
+  const deg = (Math.atan2(dx, b.lat - a.lat) * 180) / Math.PI;
+  return Math.round((deg + 360) % 360);
 }

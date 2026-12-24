@@ -12,6 +12,7 @@ import {
 } from "firebase/firestore";
 import { useAuth } from "@/context/AuthContext";
 import { db } from "@/lib/firebase";
+import { sortRoutes } from "@/lib/lines";
 import { seedIfEmpty } from "@/lib/seedData";
 import type {
   BusTelemetry,
@@ -94,9 +95,9 @@ export function useRoutes(): CollectionState<TransitRoute> {
       collection(db, "routes"),
       (snapshot) => {
         if (!active) return;
-        const rows = snapshot.docs
-          .map((d) => d.data() as TransitRoute)
-          .sort((a, b) => a.id.localeCompare(b.id));
+        const rows = sortRoutes(
+          snapshot.docs.map((d) => d.data() as TransitRoute)
+        );
         setData(rows);
         setLoading(false);
         setError(null);
@@ -291,4 +292,23 @@ export function useBusSharedTrips(busId?: string): {
   }, [busId]);
 
   return { data, loading };
+}
+
+/** Follows one ticket so a rider sees the conductor's check the moment it lands. */
+export function useTicket(ticketId: string | null): TicketRecord | null {
+  const { firebaseUser } = useAuth();
+  const [ticket, setTicket] = useState<TicketRecord | null>(null);
+
+  useEffect(() => {
+    if (!ticketId || !firebaseUser) return;
+    return onSnapshot(
+      doc(db, "tickets", ticketId),
+      (snap) => {
+        setTicket(snap.exists() ? (snap.data() as TicketRecord) : null);
+      },
+      () => setTicket(null)
+    );
+  }, [ticketId, firebaseUser]);
+
+  return ticket?.id === ticketId ? ticket : null;
 }

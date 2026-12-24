@@ -8,15 +8,46 @@ import {
   writeBatch,
 } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
+import { getLine } from "@/lib/lines";
 import type {
   BusTelemetry,
   ChargingDepot,
+  RouteId,
   SharedTrip,
   TicketRecord,
   TransitRoute,
 } from "@/types/transit";
 
-export const SEED_ROUTES: TransitRoute[] = [
+function identity(id: RouteId, headsignText: string) {
+  const line = getLine(id);
+  return {
+    colorHex: line.lineColor,
+    lineColor: line.lineColor,
+    badgeBg: line.badgeBg,
+    headsignText,
+    corridorType: line.corridorType,
+    serviceStatus: line.serviceStatus,
+    fleetTags: line.fleetTags,
+  };
+}
+
+/** Marks every stop that shares its name with a stop on another line. */
+function withInterchanges(routes: TransitRoute[]): TransitRoute[] {
+  return routes.map((route) => ({
+    ...route,
+    stops: route.stops.map((stop) => {
+      const others = routes
+        .filter(
+          (r) => r.id !== route.id && r.stops.some((s) => s.name === stop.name)
+        )
+        .map((r) => r.id);
+      return others.length > 0 ? { ...stop, interchangeWith: others } : stop;
+    }),
+  }));
+}
+
+// Stop coordinates and distances are approximate demo values.
+export const SEED_ROUTES: TransitRoute[] = withInterchanges([
   {
     id: "EV-1",
     code: "EV-1",
@@ -28,7 +59,7 @@ export const SEED_ROUTES: TransitRoute[] = [
     extendedFarePkr: 120,
     headwayMinutes: 12,
     isActive: true,
-    colorHex: "#007a4d",
+    ...identity("EV-1", "Dolmen Mall Clifton"),
     stops: [
       {
         id: "ev1-malir-cantt",
@@ -135,7 +166,7 @@ export const SEED_ROUTES: TransitRoute[] = [
     extendedFarePkr: 120,
     headwayMinutes: 10,
     isActive: true,
-    colorHex: "#0b5cad",
+    ...identity("EV-3", "Numaish"),
     detourNotice:
       "Red Line BRT construction bottlenecks along University Rd / Hasan Square.",
     stops: [
@@ -216,7 +247,189 @@ export const SEED_ROUTES: TransitRoute[] = [
       { lat: 24.8726, lng: 67.0372 },
     ],
   },
-];
+  {
+    id: "RED-1",
+    code: "RED-1",
+    name: "RED-1: Malir Halt – Numaish (Red Line BRT)",
+    origin: "Malir Halt",
+    destination: "Numaish",
+    totalDistanceKm: 28.5,
+    baseFarePkr: 80,
+    extendedFarePkr: 120,
+    headwayMinutes: 8,
+    isActive: true,
+    ...identity("RED-1", "Numaish"),
+    detourNotice:
+      "Trial corridor. Red Line BRT is still under construction along University Road.",
+    stops: [
+      {
+        id: "red1-malir-halt",
+        name: "Malir Halt",
+        urduName: "ملیر ہالٹ",
+        lat: 24.8846,
+        lng: 67.1772,
+        kmFromOrigin: 0,
+      },
+      {
+        id: "red1-tank-chowk",
+        name: "Tank Chowk",
+        urduName: "ٹینک چوک",
+        lat: 24.9225,
+        lng: 67.1986,
+        kmFromOrigin: 5.6,
+      },
+      {
+        id: "red1-safoora",
+        name: "Safoora Chowrangi",
+        urduName: "صفورا چورنگی",
+        lat: 24.9438,
+        lng: 67.1542,
+        kmFromOrigin: 11.6,
+      },
+      {
+        id: "red1-mosamiyat",
+        name: "Mosamiyat (KU)",
+        urduName: "موسمیات",
+        lat: 24.9349,
+        lng: 67.1331,
+        kmFromOrigin: 14.3,
+      },
+      {
+        id: "red1-nipa",
+        name: "NIPA",
+        urduName: "نیپا",
+        lat: 24.9182,
+        lng: 67.0978,
+        kmFromOrigin: 19.1,
+      },
+      {
+        id: "red1-urdu-uni",
+        name: "Urdu University",
+        urduName: "اردو یونیورسٹی",
+        lat: 24.9123,
+        lng: 67.0889,
+        kmFromOrigin: 20.4,
+      },
+      {
+        id: "red1-hasan-sq",
+        name: "Hasan Square",
+        urduName: "حسن اسکوائر",
+        lat: 24.8998,
+        lng: 67.0772,
+        kmFromOrigin: 22.5,
+      },
+      {
+        id: "red1-jail",
+        name: "Jail Chowrangi",
+        urduName: "جیل چورنگی",
+        lat: 24.8842,
+        lng: 67.0561,
+        kmFromOrigin: 25.8,
+      },
+      {
+        id: "red1-numaish",
+        name: "Numaish",
+        urduName: "نمائش",
+        lat: 24.8726,
+        lng: 67.0372,
+        kmFromOrigin: 28.5,
+        isBreezeTransfer: true,
+      },
+    ],
+    polyline: [
+      { lat: 24.8846, lng: 67.1772 },
+      { lat: 24.9225, lng: 67.1986 },
+      { lat: 24.9438, lng: 67.1542 },
+      { lat: 24.9349, lng: 67.1331 },
+      { lat: 24.9182, lng: 67.0978 },
+      { lat: 24.9123, lng: 67.0889 },
+      { lat: 24.8998, lng: 67.0772 },
+      { lat: 24.8842, lng: 67.0561 },
+      { lat: 24.8726, lng: 67.0372 },
+    ],
+  },
+  {
+    id: "GRN-1",
+    code: "GRN-1",
+    name: "GRN-1: Surjani – Numaish (Green Line BRT)",
+    origin: "Abdullah Chowk (Surjani)",
+    destination: "Numaish",
+    totalDistanceKm: 21.9,
+    baseFarePkr: 80,
+    extendedFarePkr: 120,
+    headwayMinutes: 5,
+    isActive: true,
+    ...identity("GRN-1", "Numaish"),
+    stops: [
+      {
+        id: "grn1-surjani",
+        name: "Abdullah Chowk (Surjani)",
+        urduName: "عبداللہ چوک سرجانی",
+        lat: 25.0262,
+        lng: 67.0651,
+        kmFromOrigin: 0,
+      },
+      {
+        id: "grn1-up-more",
+        name: "UP More",
+        urduName: "یو پی موڑ",
+        lat: 24.9838,
+        lng: 67.0654,
+        kmFromOrigin: 5.6,
+      },
+      {
+        id: "grn1-nagan",
+        name: "Nagan Chowrangi",
+        urduName: "ناگن چورنگی",
+        lat: 24.9668,
+        lng: 67.0669,
+        kmFromOrigin: 7.8,
+      },
+      {
+        id: "grn1-nazimabad",
+        name: "Nazimabad",
+        urduName: "ناظم آباد",
+        lat: 24.917,
+        lng: 67.0312,
+        kmFromOrigin: 15.6,
+      },
+      {
+        id: "grn1-patel-para",
+        name: "Patel Para",
+        urduName: "پٹیل پاڑہ",
+        lat: 24.8859,
+        lng: 67.0398,
+        kmFromOrigin: 19.8,
+      },
+      {
+        id: "grn1-gurumandir",
+        name: "Gurumandir",
+        urduName: "گرومندر",
+        lat: 24.8781,
+        lng: 67.0431,
+        kmFromOrigin: 20.9,
+      },
+      {
+        id: "grn1-numaish",
+        name: "Numaish",
+        urduName: "نمائش",
+        lat: 24.8726,
+        lng: 67.0372,
+        kmFromOrigin: 21.9,
+        isBreezeTransfer: true,
+      },
+    ],
+    polyline: [
+      { lat: 25.0262, lng: 67.0651 },
+      { lat: 24.9838, lng: 67.0654 },
+      { lat: 24.9668, lng: 67.0669 },
+      { lat: 24.917, lng: 67.0312 },
+      { lat: 24.8859, lng: 67.0398 },
+      { lat: 24.8781, lng: 67.0431 },
+      { lat: 24.8726, lng: 67.0372 },
+    ],
+  },
+]);
 
 export function createSeedBuses(
   nowIso = new Date().toISOString()
@@ -324,6 +537,230 @@ export function createSeedBuses(
       nextStopId: "ev3-pib",
       nextStopName: "PIB Colony",
       etaMinutes: 6,
+      activeStatus: "on_route",
+      isHybridFallback: false,
+      assignedDepotId: null,
+      acEnabled: true,
+      updatedAt: nowIso,
+    },
+    {
+      id: "EV-1-03",
+      fleetNumber: "EV-1-03",
+      routeId: "EV-1",
+      driverName: "Asif Memon",
+      lat: 24.8505,
+      lng: 67.0308,
+      headingDeg: 70,
+      speedKmh: 32,
+      batteryPercent: 81,
+      estimatedRangeKm: 162,
+      crowdStatus: "seats_available",
+      passengerCount: 19,
+      capacity: 60,
+      womenSeatsAvailable: 9,
+      trafficAhead: "clear",
+      delayMins: 0,
+      direction: -1,
+      currentStopIndex: 8,
+      nextStopId: "ev1-ftc",
+      nextStopName: "FTC",
+      etaMinutes: 6,
+      activeStatus: "on_route",
+      isHybridFallback: false,
+      assignedDepotId: null,
+      acEnabled: true,
+      updatedAt: nowIso,
+    },
+    {
+      id: "EV-3-03",
+      fleetNumber: "EV-3-03",
+      routeId: "EV-3",
+      driverName: "Junaid Alvi",
+      lat: 24.8781,
+      lng: 67.0431,
+      headingDeg: 45,
+      speedKmh: 26,
+      batteryPercent: 69,
+      estimatedRangeKm: 138,
+      crowdStatus: "seats_available",
+      passengerCount: 31,
+      capacity: 60,
+      womenSeatsAvailable: 6,
+      trafficAhead: "clear",
+      delayMins: 0,
+      direction: -1,
+      currentStopIndex: 6,
+      nextStopId: "ev3-pib",
+      nextStopName: "PIB Colony",
+      etaMinutes: 5,
+      activeStatus: "on_route",
+      isHybridFallback: false,
+      assignedDepotId: null,
+      acEnabled: true,
+      updatedAt: nowIso,
+    },
+    {
+      id: "RED-1-01",
+      fleetNumber: "RED-1-01",
+      routeId: "RED-1",
+      driverName: "Imran Shaikh",
+      lat: 24.8846,
+      lng: 67.1772,
+      headingDeg: 20,
+      speedKmh: 34,
+      batteryPercent: 82,
+      estimatedRangeKm: 164,
+      crowdStatus: "seats_available",
+      passengerCount: 28,
+      capacity: 60,
+      womenSeatsAvailable: 7,
+      trafficAhead: "clear",
+      delayMins: 0,
+      direction: 1,
+      currentStopIndex: 0,
+      nextStopId: "red1-tank-chowk",
+      nextStopName: "Tank Chowk",
+      etaMinutes: 5,
+      activeStatus: "on_route",
+      isHybridFallback: false,
+      assignedDepotId: null,
+      acEnabled: true,
+      updatedAt: nowIso,
+    },
+    {
+      id: "RED-1-02",
+      fleetNumber: "RED-1-02",
+      routeId: "RED-1",
+      driverName: "Bilal Ansari",
+      lat: 24.9182,
+      lng: 67.0978,
+      headingDeg: 230,
+      speedKmh: 14,
+      batteryPercent: 57,
+      estimatedRangeKm: 114,
+      crowdStatus: "standing",
+      passengerCount: 52,
+      capacity: 60,
+      womenSeatsAvailable: 1,
+      trafficAhead: "heavy_gridlock",
+      delayMins: 12,
+      direction: 1,
+      currentStopIndex: 4,
+      nextStopId: "red1-urdu-uni",
+      nextStopName: "Urdu University",
+      etaMinutes: 9,
+      activeStatus: "on_route",
+      isHybridFallback: false,
+      assignedDepotId: null,
+      acEnabled: true,
+      updatedAt: nowIso,
+    },
+    {
+      id: "RED-1-03",
+      fleetNumber: "RED-1-03",
+      routeId: "RED-1",
+      driverName: "Rashid Khan",
+      lat: 24.8998,
+      lng: 67.0772,
+      headingDeg: 45,
+      speedKmh: 24,
+      batteryPercent: 71,
+      estimatedRangeKm: 142,
+      crowdStatus: "seats_available",
+      passengerCount: 37,
+      capacity: 60,
+      womenSeatsAvailable: 4,
+      trafficAhead: "moderate",
+      delayMins: 5,
+      direction: -1,
+      currentStopIndex: 6,
+      nextStopId: "red1-urdu-uni",
+      nextStopName: "Urdu University",
+      etaMinutes: 6,
+      activeStatus: "on_route",
+      isHybridFallback: false,
+      assignedDepotId: null,
+      acEnabled: true,
+      updatedAt: nowIso,
+    },
+    {
+      id: "GRN-1-01",
+      fleetNumber: "GRN-1-01",
+      routeId: "GRN-1",
+      driverName: "Salman Raza",
+      lat: 24.9838,
+      lng: 67.0654,
+      headingDeg: 178,
+      speedKmh: 41,
+      batteryPercent: 88,
+      estimatedRangeKm: 176,
+      crowdStatus: "standing",
+      passengerCount: 44,
+      capacity: 60,
+      womenSeatsAvailable: 3,
+      trafficAhead: "clear",
+      delayMins: 0,
+      direction: 1,
+      currentStopIndex: 1,
+      nextStopId: "grn1-nagan",
+      nextStopName: "Nagan Chowrangi",
+      etaMinutes: 4,
+      activeStatus: "on_route",
+      isHybridFallback: false,
+      assignedDepotId: null,
+      acEnabled: true,
+      updatedAt: nowIso,
+    },
+    {
+      id: "GRN-1-02",
+      fleetNumber: "GRN-1-02",
+      routeId: "GRN-1",
+      driverName: "Waqas Ahmed",
+      lat: 24.917,
+      lng: 67.0312,
+      headingDeg: 165,
+      speedKmh: 38,
+      batteryPercent: 64,
+      estimatedRangeKm: 128,
+      crowdStatus: "full",
+      passengerCount: 58,
+      capacity: 60,
+      womenSeatsAvailable: 0,
+      trafficAhead: "clear",
+      delayMins: 0,
+      direction: 1,
+      currentStopIndex: 3,
+      nextStopId: "grn1-patel-para",
+      nextStopName: "Patel Para",
+      etaMinutes: 5,
+      activeStatus: "on_route",
+      isHybridFallback: false,
+      assignedDepotId: null,
+      acEnabled: true,
+      updatedAt: nowIso,
+    },
+    {
+      id: "GRN-1-03",
+      fleetNumber: "GRN-1-03",
+      routeId: "GRN-1",
+      driverName: "Zubair Hashmi",
+      lat: 24.8781,
+      lng: 67.0431,
+      headingDeg: 340,
+      speedKmh: 40,
+      batteryPercent: 76,
+      estimatedRangeKm: 152,
+      crowdStatus: "seats_available",
+      passengerCount: 22,
+      capacity: 60,
+      womenSeatsAvailable: 8,
+      trafficAhead: "clear",
+      delayMins: 0,
+      direction: -1,
+      currentStopIndex: 5,
+      nextStopId: "grn1-patel-para",
+      nextStopName: "Patel Para",
+      etaMinutes: 3,
       activeStatus: "on_route",
       isHybridFallback: false,
       assignedDepotId: null,
@@ -450,6 +887,8 @@ export const SEED_DEPOTS: ChargingDepot[] = createSeedDepots(
 );
 
 let seedInFlight: Promise<void> | null = null;
+/** Remembered so a rejected seed is not retried by every hook on every screen. */
+let seedFailure: Error | null = null;
 
 /**
  * Batch-resets routes, buses, chargingDepots, and baseline demo tickets in Firestore
@@ -458,17 +897,22 @@ let seedInFlight: Promise<void> | null = null;
 export async function resetDemoFirestore(): Promise<void> {
   const uid = auth.currentUser?.uid ?? "demo-judge";
   const nowIso = new Date().toISOString();
-  const batch = writeBatch(db);
+  // Security rules cap the work done per request, so write a few docs at a time.
+  // Routes go first: a bus is meaningless without its line.
+  const writeAll = async (name: string, rows: { id: string }[]) => {
+    for (let i = 0; i < rows.length; i += 4) {
+      const chunk = writeBatch(db);
+      for (const row of rows.slice(i, i + 4)) {
+        chunk.set(doc(db, name, row.id), row);
+      }
+      await chunk.commit();
+    }
+  };
+  await writeAll("routes", SEED_ROUTES);
+  await writeAll("buses", createSeedBuses(nowIso));
+  await writeAll("chargingDepots", createSeedDepots(nowIso));
 
-  for (const route of SEED_ROUTES) {
-    batch.set(doc(db, "routes", route.id), route);
-  }
-  for (const bus of createSeedBuses(nowIso)) {
-    batch.set(doc(db, "buses", bus.id), bus);
-  }
-  for (const depot of createSeedDepots(nowIso)) {
-    batch.set(doc(db, "chargingDepots", depot.id), depot);
-  }
+  const batch = writeBatch(db);
 
   const sampleTickets = createSeedTickets(uid, nowIso);
   const existingTicketSnaps = await Promise.all(
@@ -506,29 +950,34 @@ export async function resetDemoFirestore(): Promise<void> {
 
 /**
  * Seeds Firestore once if `buses`, `chargingDepots`, or `routes` are empty.
- * Also upgrades older seeded bus docs missing `trafficAhead`/`womenSeatsAvailable`.
+ * Also upgrades databases seeded before a line or bus field existed.
  */
 export async function seedIfEmpty(): Promise<void> {
   if (!auth.currentUser) return;
   if (seedInFlight) return seedInFlight;
+  if (seedFailure) throw seedFailure;
 
   seedInFlight = (async () => {
     try {
       const [busesSnap, depotsSnap, routesSnap] = await Promise.all([
         getDocs(query(collection(db, "buses"), limit(1))),
         getDocs(query(collection(db, "chargingDepots"), limit(1))),
-        getDocs(query(collection(db, "routes"), limit(1))),
+        getDocs(collection(db, "routes")),
       ]);
 
       const firstBus = busesSnap.docs[0]?.data() as Partial<BusTelemetry> | undefined;
       const needsUpgrade =
         !firstBus ||
         typeof firstBus.womenSeatsAvailable !== "number" ||
-        typeof firstBus.trafficAhead !== "string";
+        typeof firstBus.trafficAhead !== "string" ||
+        SEED_ROUTES.some((r) => !routesSnap.docs.some((d) => d.id === r.id));
 
       if (busesSnap.empty || depotsSnap.empty || routesSnap.empty || needsUpgrade) {
         await resetDemoFirestore();
       }
+    } catch (err) {
+      seedFailure = err instanceof Error ? err : new Error("Seed error");
+      throw seedFailure;
     } finally {
       seedInFlight = null;
     }

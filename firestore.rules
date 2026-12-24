@@ -225,7 +225,7 @@ service cloud.firestore {
     }
 
     function isValidRouteId(routeId) {
-      return routeId in ['EV-1', 'EV-2', 'EV-3', 'EV-4', 'EV-5'];
+      return routeId in ['EV-1', 'EV-2', 'EV-3', 'EV-4', 'EV-5', 'RED-1', 'GRN-1'];
     }
 
     function isValidList(listVal, maxSize) {
@@ -315,6 +315,7 @@ service cloud.firestore {
                'womenSeatsAvailable',
                'trafficAhead',
                'delayMins',
+               'direction',
                'currentStopIndex',
                'nextStopId',
                'nextStopName',
@@ -343,6 +344,7 @@ service cloud.firestore {
              isValidNumberRange(data.womenSeatsAvailable, 0, 12) &&
              data.trafficAhead in ['clear', 'moderate', 'heavy_gridlock'] &&
              isValidNumberRange(data.delayMins, 0, 120) &&
+             (!('direction' in data) || data.direction in [1, -1]) &&
              data.currentStopIndex is int &&
              data.currentStopIndex >= 0 &&
              data.currentStopIndex <= 200 &&
@@ -386,7 +388,13 @@ service cloud.firestore {
                'colorHex',
                'stops',
                'polyline',
-               'detourNotice'
+               'detourNotice',
+               'lineColor',
+               'badgeBg',
+               'headsignText',
+               'corridorType',
+               'serviceStatus',
+               'fleetTags'
              ]) &&
              isValidRouteId(data.id) &&
              data.id == routeId &&
@@ -405,6 +413,12 @@ service cloud.firestore {
              isValidNumberRange(data.headwayMinutes, 1, 180) &&
              data.isActive is bool &&
              isValidHexColor(data.colorHex) &&
+             (!('lineColor' in data) || isValidHexColor(data.lineColor)) &&
+             (!('badgeBg' in data) || isValidHexColor(data.badgeBg)) &&
+             isValidOptionalString(data, 'headsignText', 1, 100) &&
+             (!('corridorType' in data) || data.corridorType in ['ev_bus', 'brt']) &&
+             (!('serviceStatus' in data) || data.serviceStatus in ['operational', 'trial_corridor']) &&
+             (!('fleetTags' in data) || isValidList(data.fleetTags, 6)) &&
              isValidList(data.stops, 100) &&
              (data.stops.size() == 0 || data.stops[0] is map) &&
              isValidList(data.polyline, 500) &&
@@ -454,6 +468,18 @@ service cloud.firestore {
              isValidDateValue(data.updatedAt);
     }
 
+    // Fare paid plus subsidy must equal a full SMTA fare for the rider's category.
+    function isValidTicketFare(data) {
+      let category = data.get('passengerCategory', 'regular');
+      let subsidy = data.get('subsidyPkr', 0);
+      return data.farePkr is number &&
+             subsidy is number &&
+             (data.farePkr + subsidy) in [80, 120] &&
+             ((category == 'regular' && subsidy == 0) ||
+              (category == 'student' && subsidy == data.farePkr) ||
+              (category == 'disabled' && data.farePkr == 0));
+    }
+
     function isValidTicketRecord(data, ticketId) {
       return hasRequiredFields([
                'id',
@@ -480,6 +506,12 @@ service cloud.firestore {
                'farePkr',
                'paymentMethod',
                'breezeCardId',
+               'passengerCategory',
+               'subsidyPkr',
+               'transferRouteId',
+               'transferStopName',
+               'verifiedByBusId',
+               'verifiedAt',
                'status',
                'issuedAt'
              ]) &&
@@ -492,7 +524,11 @@ service cloud.firestore {
              isValidString(data.originStopName, 1, 120) &&
              isValidString(data.destinationStopName, 1, 120) &&
              isValidNumberRange(data.distanceKm, 0, 200) &&
-             data.farePkr in [80, 120] &&
+             isValidTicketFare(data) &&
+             (!('transferRouteId' in data) || isValidRouteId(data.transferRouteId)) &&
+             isValidOptionalString(data, 'transferStopName', 1, 120) &&
+             isValidOptionalString(data, 'verifiedByBusId', 1, 64) &&
+             (!('verifiedAt' in data) || isValidDateValue(data.verifiedAt)) &&
              data.paymentMethod in ['Cash', 'QR_Wallet', 'Breeze_Card_Tap'] &&
              isValidOptionalString(data, 'breezeCardId', 4, 64) &&
              data.status in ['issued', 'validated', 'synced', 'voided'] &&
@@ -644,6 +680,10 @@ service cloud.firestore {
                          'busId',
                          'conductorUid',
                          'farePkr',
+                         'passengerCategory',
+                         'subsidyPkr',
+                         'transferRouteId',
+                         'transferStopName',
                          'paymentMethod',
                          'issuedAt'
                        ]) &&
