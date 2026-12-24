@@ -2,14 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import {
-  Bot,
-  Loader2,
-  MessageSquare,
-  Send,
-  Sparkles,
-  X,
-} from "lucide-react";
+import { Bot, Loader2, MessageSquare, Send, Sparkles, X } from "lucide-react";
 import type {
   BusTelemetry,
   ChargingDepot,
@@ -37,6 +30,9 @@ interface CopilotDrawerProps {
   routes: TransitRoute[];
   chargingDepots: ChargingDepot[];
   commuterPerks?: CommuterPerksContext;
+  externalOpen?: boolean;
+  onExternalOpenChange?: (open: boolean) => void;
+  hideTriggerButton?: boolean;
 }
 
 export default function CopilotDrawer({
@@ -44,9 +40,12 @@ export default function CopilotDrawer({
   routes,
   chargingDepots,
   commuterPerks,
+  externalOpen,
+  onExternalOpenChange,
+  hideTriggerButton = false,
 }: CopilotDrawerProps) {
   const shouldReduceMotion = useReducedMotion();
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([
@@ -57,14 +56,27 @@ export default function CopilotDrawer({
     },
   ]);
 
+  const isControlled = typeof externalOpen === "boolean";
+  const open = isControlled ? externalOpen : internalOpen;
+  const setOpen = (next: boolean) => {
+    if (isControlled) {
+      onExternalOpenChange?.(next);
+    } else {
+      setInternalOpen(next);
+    }
+  };
+
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key === "Escape") {
+        if (isControlled) onExternalOpenChange?.(false);
+        else setInternalOpen(false);
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open]);
+  }, [open, isControlled, onExternalOpenChange]);
 
   const sendQuery = async (queryText: string) => {
     const trimmed = queryText.trim();
@@ -138,18 +150,20 @@ export default function CopilotDrawer({
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="inline-flex items-center gap-2 rounded-2xl border border-emerald-400/40 bg-emerald-500/15 px-4 py-2.5 text-sm font-semibold text-emerald-300 shadow-lg transition hover:bg-emerald-500/25 active:scale-[0.97]"
-      >
-        <Sparkles className="h-4 w-4" aria-hidden="true" />
-        <span>AI Commute Copilot</span>
-      </button>
+      {!hideTriggerButton && (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl border border-emerald-400/40 bg-emerald-500/15 px-4 py-2 text-xs font-semibold text-emerald-300 shadow-lg transition hover:bg-emerald-500/25 active:scale-[0.97] sm:text-sm"
+        >
+          <Sparkles className="h-4 w-4" aria-hidden="true" />
+          <span>AI Commute Copilot</span>
+        </button>
+      )}
 
       <AnimatePresence>
         {open && (
-          <div className="fixed inset-0 z-[1100] flex justify-end bg-slate-950/70 backdrop-blur-sm">
+          <div className="fixed inset-0 z-[1200] flex justify-end bg-slate-950/75 backdrop-blur-sm">
             <div
               className="flex-1"
               onClick={() => setOpen(false)}
@@ -163,9 +177,9 @@ export default function CopilotDrawer({
               animate={{ opacity: 1, x: 0 }}
               exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, x: 40 }}
               transition={{ duration: 0.22, ease: [0.32, 0.72, 0, 1] }}
-              className="flex h-full w-full max-w-md flex-col border-l border-white/10 bg-slate-900 shadow-2xl"
+              className="flex h-[100dvh] max-h-[100dvh] w-full max-w-md flex-col border-l border-white/10 bg-slate-900 shadow-2xl"
             >
-              <header className="flex items-center justify-between border-b border-white/10 px-5 py-4">
+              <header className="flex items-center justify-between border-b border-white/10 px-4 py-3.5 sm:px-5">
                 <div className="flex items-center gap-2.5">
                   <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
                     <Bot className="h-5 w-5" aria-hidden="true" />
@@ -183,9 +197,9 @@ export default function CopilotDrawer({
                   type="button"
                   onClick={() => setOpen(false)}
                   aria-label="Close Copilot"
-                  className="rounded-xl p-2 text-slate-400 transition hover:bg-white/10 hover:text-white"
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-slate-400 transition hover:bg-white/10 hover:text-white"
                 >
-                  <X className="h-4 w-4" aria-hidden="true" />
+                  <X className="h-5 w-5" aria-hidden="true" />
                 </button>
               </header>
 
@@ -200,7 +214,7 @@ export default function CopilotDrawer({
                       type="button"
                       onClick={() => sendQuery(prompt)}
                       disabled={sending}
-                      className="rounded-xl border border-white/10 bg-slate-800/80 px-2.5 py-1.5 text-left text-[11px] text-slate-200 transition hover:border-emerald-500/50 hover:bg-slate-800 disabled:opacity-50"
+                      className="min-h-[38px] rounded-xl border border-white/10 bg-slate-800/80 px-2.5 py-1.5 text-left text-[11px] text-slate-200 transition hover:border-emerald-500/50 hover:bg-slate-800 disabled:opacity-50"
                     >
                       <MessageSquare
                         className="mr-1 inline h-3 w-3 text-emerald-400"
@@ -221,7 +235,7 @@ export default function CopilotDrawer({
                     }`}
                   >
                     <div
-                      className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed ${
+                      className={`max-w-[88%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed ${
                         msg.role === "user"
                           ? "bg-emerald-500 font-medium text-slate-950"
                           : "border border-white/10 bg-slate-800/90 text-slate-100"
@@ -252,20 +266,20 @@ export default function CopilotDrawer({
                   e.preventDefault();
                   void sendQuery(input);
                 }}
-                className="flex items-center gap-2 border-t border-white/10 bg-slate-950/70 p-3"
+                className="flex items-center gap-2 border-t border-white/10 bg-slate-950/80 p-3 pb-5 sm:pb-3"
               >
                 <input
                   type="text"
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
                   placeholder="Ask in Roman Urdu or English..."
-                  className="flex-1 rounded-xl border border-white/10 bg-slate-900 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none"
+                  className="min-h-[44px] flex-1 rounded-xl border border-white/10 bg-slate-900 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none"
                 />
                 <button
                   type="submit"
                   disabled={sending || !input.trim()}
                   aria-label="Send query"
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-400 text-slate-950 transition hover:bg-emerald-300 active:scale-[0.97] disabled:opacity-40"
+                  className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-400 text-slate-950 transition hover:bg-emerald-300 active:scale-[0.97] disabled:opacity-40"
                 >
                   <Send className="h-4 w-4" aria-hidden="true" />
                 </button>

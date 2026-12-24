@@ -29,11 +29,13 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} dark h-full antialiased`}
+      className={`${geistSans.variable} ${geistMono.variable} dark min-h-[100dvh] overflow-x-hidden antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-slate-950 text-slate-100 selection:bg-emerald-500/30 selection:text-emerald-200">
+      <body className="min-h-[100dvh] w-full overflow-x-hidden flex flex-col bg-slate-950 text-slate-100 selection:bg-emerald-500/30 selection:text-emerald-200">
         <AuthProvider>
-          <div className="flex-1 pb-24">{children}</div>
+          <div className="flex-1 w-full overflow-x-hidden pb-28 md:pb-28">
+            {children}
+          </div>
           <Suspense fallback={null}>
             <JudgeRoleSwitcher />
           </Suspense>

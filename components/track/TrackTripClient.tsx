@@ -253,7 +253,7 @@ export default function TrackTripClient() {
         <button
           type="button"
           onClick={handleEnableAudio}
-          className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-bold transition active:scale-[0.97] ${
+          className={`inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-bold transition active:scale-[0.97] sm:w-auto ${
             audioEnabled
               ? "border-emerald-400/50 bg-emerald-500/15 text-emerald-200"
               : "border-amber-400/50 bg-amber-400/15 text-amber-200 hover:bg-amber-400/25"
@@ -399,7 +399,7 @@ export default function TrackTripClient() {
             }
             center={bus ? [bus.lat, bus.lng] : undefined}
             zoom={13}
-            className="h-[420px] w-full rounded-2xl overflow-hidden border border-white/10 bg-slate-900 shadow-2xl"
+            className="h-[52dvh] min-h-[340px] w-full overflow-hidden rounded-2xl border border-white/10 bg-slate-900 shadow-2xl lg:h-[420px]"
           />
         </section>
 
@@ -463,7 +463,7 @@ export default function TrackTripClient() {
                     type="button"
                     disabled={updatingReply !== null || trip.status === "picked_up"}
                     onClick={() => void handleGuardianChip(chip.reply)}
-                    className={`w-full rounded-xl border py-3 text-xs font-extrabold transition active:scale-[0.97] disabled:opacity-50 ${
+                    className={`min-h-[48px] w-full rounded-xl border py-3 text-xs font-extrabold transition active:scale-[0.97] disabled:opacity-50 ${
                       isActive
                         ? chip.activeClass
                         : "border-white/15 bg-slate-950 text-slate-200 hover:border-white/30"
@@ -479,7 +479,7 @@ export default function TrackTripClient() {
               type="button"
               disabled={confirmingPickup || trip.status === "picked_up"}
               onClick={handleConfirmPickup}
-              className="mt-4 w-full rounded-xl bg-emerald-400 py-3 text-xs font-black text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-300 active:scale-[0.97] disabled:opacity-50"
+              className="mt-4 min-h-[48px] w-full rounded-xl bg-emerald-400 py-3 text-xs font-black text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-300 active:scale-[0.97] disabled:opacity-50"
             >
               {trip.status === "picked_up"
                 ? "Safe Pickup Confirmed ✅"

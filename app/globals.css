@@ -16,6 +16,8 @@
 
 html,
 body {
+  min-height: 100dvh;
+  overflow-x: hidden;
   background-color: #020617;
   color: #f8fafc;
   color-scheme: dark;
@@ -23,6 +25,15 @@ body {
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
 /* Custom Leaflet dark theme integration */

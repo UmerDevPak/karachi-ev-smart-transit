@@ -43,6 +43,32 @@ function MapFocusController({ center }: { center?: [number, number] }) {
   return null;
 }
 
+function MapResizeController() {
+  const map = useMap();
+  useEffect(() => {
+    const container = map.getContainer();
+    const initialTimer = window.setTimeout(() => {
+      map.invalidateSize();
+    }, 100);
+
+    let rafId: number | null = null;
+    const observer = new ResizeObserver(() => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      rafId = window.requestAnimationFrame(() => {
+        map.invalidateSize();
+      });
+    });
+    observer.observe(container);
+
+    return () => {
+      window.clearTimeout(initialTimer);
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      observer.disconnect();
+    };
+  }, [map]);
+  return null;
+}
+
 function createBusDivIcon(bus: BusTelemetry, isSelected: boolean): L.DivIcon {
   const isLow = bus.batteryPercent < 25;
   const crowdColor =
@@ -208,6 +234,7 @@ export default function TransitMapInner({
         className="z-0 h-full w-full"
       >
         <MapFocusController center={focusCenter} />
+        <MapResizeController />
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
@@ -373,7 +400,7 @@ export default function TransitMapInner({
         ))}
       </MapContainer>
 
-      <div className="pointer-events-none absolute left-3 top-3 z-[400] flex flex-wrap gap-2 rounded-xl border border-white/10 bg-slate-950/85 px-2.5 py-1.5 text-[10px] font-medium text-slate-200 backdrop-blur">
+      <div className="pointer-events-none absolute bottom-3 left-3 z-[450] flex max-w-[calc(100%-24px)] flex-wrap gap-2 rounded-xl border border-white/10 bg-slate-950/90 px-2.5 py-1.5 text-[10px] font-medium text-slate-200 backdrop-blur">
         <span className="inline-flex items-center gap-1">
           <span className="h-2 w-2 rounded-full bg-emerald-400" />
           Clear / KE Grid

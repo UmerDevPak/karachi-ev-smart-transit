@@ -203,13 +203,13 @@ export default function SafarGuardCard({ buses, routes }: SafarGuardCardProps) {
         )}
       </div>
 
-      <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <label className="block text-[11px] text-slate-400">
           Select EV Bus
           <select
             value={selectedBus?.id ?? ""}
             onChange={(e) => handleBusChange(e.target.value)}
-            className="mt-1 w-full rounded-xl border border-white/10 bg-slate-950 px-2.5 py-2 text-xs text-white focus:border-cyan-400 focus:outline-none"
+            className="mt-1 min-h-[44px] w-full rounded-xl border border-white/10 bg-slate-950 px-2.5 py-2 text-xs text-white focus:border-cyan-400 focus:outline-none"
           >
             {buses.map((b) => (
               <option key={b.id} value={b.id}>
@@ -225,7 +225,7 @@ export default function SafarGuardCard({ buses, routes }: SafarGuardCardProps) {
             type="text"
             value={passengerName}
             onChange={(e) => setPassengerName(e.target.value)}
-            className="mt-1 w-full rounded-xl border border-white/10 bg-slate-950 px-2.5 py-2 text-xs text-white focus:border-cyan-400 focus:outline-none"
+            className="mt-1 min-h-[44px] w-full rounded-xl border border-white/10 bg-slate-950 px-2.5 py-2 text-xs text-white focus:border-cyan-400 focus:outline-none"
           />
         </label>
 
@@ -235,7 +235,7 @@ export default function SafarGuardCard({ buses, routes }: SafarGuardCardProps) {
             type="text"
             value={guardianName}
             onChange={(e) => setGuardianName(e.target.value)}
-            className="mt-1 w-full rounded-xl border border-white/10 bg-slate-950 px-2.5 py-2 text-xs text-white focus:border-cyan-400 focus:outline-none"
+            className="mt-1 min-h-[44px] w-full rounded-xl border border-white/10 bg-slate-950 px-2.5 py-2 text-xs text-white focus:border-cyan-400 focus:outline-none"
           />
         </label>
 
@@ -244,7 +244,7 @@ export default function SafarGuardCard({ buses, routes }: SafarGuardCardProps) {
           <select
             value={safeDestIdx}
             onChange={(e) => setDestStopIndex(Number(e.target.value))}
-            className="mt-1 w-full rounded-xl border border-white/10 bg-slate-950 px-2.5 py-2 text-xs text-white focus:border-cyan-400 focus:outline-none"
+            className="mt-1 min-h-[44px] w-full rounded-xl border border-white/10 bg-slate-950 px-2.5 py-2 text-xs text-white focus:border-cyan-400 focus:outline-none"
           >
             {stops.map((s, idx) => (
               <option key={s.id} value={idx}>
@@ -260,7 +260,7 @@ export default function SafarGuardCard({ buses, routes }: SafarGuardCardProps) {
           type="button"
           onClick={handleStartAlert}
           disabled={creating || !selectedBus || !selectedRoute}
-          className="inline-flex items-center gap-2 rounded-xl bg-cyan-400 px-4 py-2.5 text-xs font-extrabold text-slate-950 shadow-lg shadow-cyan-500/20 transition hover:bg-cyan-300 active:scale-[0.97] disabled:opacity-50"
+          className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-cyan-400 px-4 py-2.5 text-xs font-extrabold text-slate-950 shadow-lg shadow-cyan-500/20 transition hover:bg-cyan-300 active:scale-[0.97] disabled:opacity-50 sm:w-auto"
         >
           <Radar className="h-4 w-4" aria-hidden="true" />
           <span>
@@ -277,7 +277,7 @@ export default function SafarGuardCard({ buses, routes }: SafarGuardCardProps) {
             <button
               type="button"
               onClick={handleCopy}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-slate-950 px-3 py-2.5 text-xs font-semibold text-slate-200 transition hover:border-cyan-400/50 hover:text-white active:scale-[0.97]"
+              className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-slate-950 px-3 py-2 text-xs font-semibold text-slate-200 transition hover:border-cyan-400/50 hover:text-white active:scale-[0.97] sm:flex-none"
             >
               {copied ? (
                 <Check className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
@@ -291,7 +291,7 @@ export default function SafarGuardCard({ buses, routes }: SafarGuardCardProps) {
               href={whatsappUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3 py-2.5 text-xs font-semibold text-emerald-200 transition hover:bg-emerald-500/25 active:scale-[0.97]"
+              className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3 py-2 text-xs font-semibold text-emerald-200 transition hover:bg-emerald-500/25 active:scale-[0.97] sm:flex-none"
             >
               <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Share via WhatsApp</span>
@@ -301,7 +301,7 @@ export default function SafarGuardCard({ buses, routes }: SafarGuardCardProps) {
               href={trackPath}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-amber-400/50 bg-amber-400/15 px-3.5 py-2.5 text-xs font-bold text-amber-200 transition hover:bg-amber-400/25 active:scale-[0.97]"
+              className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-amber-400/50 bg-amber-400/15 px-3.5 py-2 text-xs font-bold text-amber-200 transition hover:bg-amber-400/25 active:scale-[0.97] sm:w-auto"
             >
               <span>Open Relative Pickup View (Judge Demo)</span>
               <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />

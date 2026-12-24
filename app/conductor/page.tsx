@@ -87,9 +87,9 @@ const PAYMENT_OPTIONS: readonly {
 
 export default function ConductorPosPage() {
   const { profile } = useAuth();
-  const { data: buses } = useBuses();
+  const { data: buses, loading: busesLoading } = useBuses();
   const { data: routes } = useRoutes();
-  const { data: tickets } = useTickets(30);
+  const { data: tickets, loading: ticketsLoading } = useTickets(30);
 
   const [selectedBusId, setSelectedBusId] = useState<string>("EV-1-02");
   const [fromStopId, setFromStopId] = useState<string>("");
@@ -107,7 +107,11 @@ export default function ConductorPosPage() {
   );
   const [issuing, setIssuing] = useState<PaymentMethod | null>(null);
   const [exiting, setExiting] = useState<boolean>(false);
-  const [toast, setToast] = useState<string | null>(null);
+  const [updatingCrowd, setUpdatingCrowd] = useState<CrowdStatus | null>(null);
+  const [toast, setToast] = useState<{
+    type: "ok" | "err";
+    text: string;
+  } | null>(null);
 
   const activeBus = useMemo(
     () => buses.find((b) => b.id === selectedBusId) ?? buses[0],
@@ -197,16 +201,21 @@ export default function ConductorPosPage() {
           destinationStopIndex: destIdx,
         });
         setLatestSharedTripId(createdTrip.id);
-        setToast(
-          `Issued Rs. ${tkt.farePkr} (${tkt.paymentMethod}) • Safar-Guard Pickup Radar activated!`
-        );
+        setToast({
+          type: "ok",
+          text: `Issued Rs. ${tkt.farePkr} (${tkt.paymentMethod}) • Safar-Guard Pickup Radar activated!`,
+        });
       } else {
-        setToast(
-          `Issued Rs. ${tkt.farePkr} (${tkt.paymentMethod}) • +1 Passenger & +${isOffPeak ? 25 : 15} GreenPoints synced!`
-        );
+        setToast({
+          type: "ok",
+          text: `Issued Rs. ${tkt.farePkr} (${tkt.paymentMethod}) • +1 Passenger & +${isOffPeak ? 25 : 15} GreenPoints synced!`,
+        });
       }
     } catch (err) {
-      setToast(err instanceof Error ? err.message : "Ticket issuance failed.");
+      setToast({
+        type: "err",
+        text: err instanceof Error ? err.message : "Ticket issuance failed.",
+      });
     } finally {
       setIssuing(null);
     }
@@ -218,11 +227,15 @@ export default function ConductorPosPage() {
     setToast(null);
     try {
       await decrementBusPassenger(activeBus.id);
-      setToast(
-        `-1 Passenger Exit recorded on ${activeBus.fleetNumber} (crowdStatus auto-synced).`
-      );
+      setToast({
+        type: "ok",
+        text: `-1 Passenger Exit recorded on ${activeBus.fleetNumber} (crowdStatus auto-synced).`,
+      });
     } catch (err) {
-      setToast(err instanceof Error ? err.message : "Failed to update count.");
+      setToast({
+        type: "err",
+        text: err instanceof Error ? err.message : "Failed to update count.",
+      });
     } finally {
       setExiting(false);
     }
@@ -230,59 +243,91 @@ export default function ConductorPosPage() {
 
   const handleCrowdToggle = async (status: CrowdStatus) => {
     if (!activeBus) return;
-    await updateBusCrowdStatus(activeBus.id, status);
-    setToast(`Updated ${activeBus.fleetNumber} crowd capacity -> ${status}`);
+    setUpdatingCrowd(status);
+    setToast(null);
+    try {
+      await updateBusCrowdStatus(activeBus.id, status);
+      setToast({
+        type: "ok",
+        text: `Updated ${activeBus.fleetNumber} crowd capacity -> ${status}`,
+      });
+    } catch (err) {
+      setToast({
+        type: "err",
+        text:
+          err instanceof Error
+            ? err.message
+            : "Failed to update crowd capacity.",
+      });
+    } finally {
+      setUpdatingCrowd(null);
+    }
   };
 
   return (
-    <main className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 sm:px-6">
-      <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/10 bg-slate-900/80 p-5">
+    <main className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-3.5 py-4 sm:gap-6 sm:px-6 sm:py-6">
+      <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/10 bg-slate-900/80 p-4 sm:p-5">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-sky-400">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-sky-400 sm:text-xs">
             CONDUCTOR RAPID POS &amp; BREEZE CARD BRIDGE
           </p>
-          <h1 className="mt-1 text-2xl font-bold text-white">
+          <h1 className="mt-1 text-xl font-bold text-white sm:text-2xl">
             Thumb-First Ticketing, Exact Load &amp; GreenMiles Perks
           </h1>
         </div>
 
-        <div className="flex flex-wrap gap-2">
-          {buses.map((b) => (
-            <button
-              key={b.id}
-              type="button"
-              onClick={() => {
-                setSelectedBusId(b.id);
-                setFromStopId("");
-                setToStopId("");
-              }}
-              className={`rounded-xl border px-3 py-2 font-mono text-xs font-bold transition active:scale-[0.97] ${
-                activeBus?.id === b.id
-                  ? "border-sky-400 bg-sky-400 text-slate-950"
-                  : "border-white/10 bg-slate-950 text-slate-300 hover:text-white"
-              }`}
-            >
-              {b.fleetNumber} ({b.passengerCount}/{b.capacity})
-            </button>
-          ))}
+        <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
+          {busesLoading && buses.length === 0
+            ? Array.from({ length: 2 }).map((_, i) => (
+                <div
+                  key={i}
+                  className="h-12 w-32 animate-pulse rounded-xl bg-slate-800"
+                />
+              ))
+            : buses.map((b) => (
+                <button
+                  key={b.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedBusId(b.id);
+                    setFromStopId("");
+                    setToStopId("");
+                  }}
+                  className={`min-h-[48px] rounded-xl border px-3 py-2 font-mono text-xs font-bold transition active:scale-[0.97] ${
+                    activeBus?.id === b.id
+                      ? "border-sky-400 bg-sky-400 text-slate-950"
+                      : "border-white/10 bg-slate-950 text-slate-300 hover:text-white"
+                  }`}
+                >
+                  {b.fleetNumber} ({b.passengerCount}/{b.capacity})
+                </button>
+              ))}
         </div>
       </header>
 
       {toast && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-4 py-3 text-xs font-medium text-emerald-200">
+        <div
+          className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-3 text-xs font-medium ${
+            toast.type === "err"
+              ? "border-rose-500/40 bg-rose-500/15 text-rose-200"
+              : "border-emerald-500/40 bg-emerald-500/15 text-emerald-200"
+          }`}
+        >
           <div className="flex items-center gap-2">
             <CheckCircle2
-              className="h-4 w-4 text-emerald-400"
+              className={`h-4 w-4 shrink-0 ${
+                toast.type === "err" ? "text-rose-400" : "text-emerald-400"
+              }`}
               aria-hidden="true"
             />
-            <span>{toast}</span>
+            <span>{toast.text}</span>
           </div>
           {latestSharedTripId && (
             <Link
               href={`/track/${latestSharedTripId}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 rounded-lg border border-cyan-400/50 bg-cyan-500/20 px-2.5 py-1 font-bold text-cyan-200 hover:bg-cyan-500/30"
+              className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-cyan-400/50 bg-cyan-500/20 px-3 py-1 font-bold text-cyan-200 hover:bg-cyan-500/30"
             >
               <span>Open Relative Radar</span>
               <ExternalLink className="h-3 w-3" aria-hidden="true" />
@@ -293,7 +338,7 @@ export default function ConductorPosPage() {
 
       <div className="grid gap-6 lg:grid-cols-12">
         <section className="space-y-5 lg:col-span-7">
-          <div className="rounded-2xl border border-white/10 bg-slate-900/85 p-5">
+          <div className="rounded-2xl border border-white/10 bg-slate-900/85 p-4 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-sm font-bold text-white">
                 1. Stop-to-Stop Fare Lock ({activeRoute?.code ?? "EV-1"})
@@ -310,7 +355,7 @@ export default function ConductorPosPage() {
               </div>
             </div>
 
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
               <label className="block text-xs text-slate-400">
                 From Stop
                 <select
@@ -319,7 +364,7 @@ export default function ConductorPosPage() {
                     setQuickFareOverride(null);
                     setFromStopId(e.target.value);
                   }}
-                  className="mt-1 w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2.5 text-sm text-white focus:border-sky-400 focus:outline-none"
+                  className="mt-1 min-h-[48px] w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2.5 text-sm text-white focus:border-sky-400 focus:outline-none"
                 >
                   {stops.map((s) => (
                     <option key={s.id} value={s.id}>
@@ -337,7 +382,7 @@ export default function ConductorPosPage() {
                     setQuickFareOverride(null);
                     setToStopId(e.target.value);
                   }}
-                  className="mt-1 w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2.5 text-sm text-white focus:border-sky-400 focus:outline-none"
+                  className="mt-1 min-h-[48px] w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2.5 text-sm text-white focus:border-sky-400 focus:outline-none"
                 >
                   {stops.map((s) => (
                     <option key={s.id} value={s.id}>
@@ -348,11 +393,11 @@ export default function ConductorPosPage() {
               </label>
             </div>
 
-            <div className="mt-3 grid grid-cols-2 gap-2.5">
+            <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               <button
                 type="button"
                 onClick={() => setQuickFareOverride(80)}
-                className={`rounded-xl border py-2.5 text-xs font-bold transition active:scale-[0.98] ${
+                className={`min-h-[48px] rounded-xl border px-3 py-2.5 text-xs font-bold transition active:scale-[0.98] ${
                   lockedFarePkr === 80
                     ? "border-emerald-400 bg-emerald-500/20 text-emerald-200"
                     : "border-white/10 bg-slate-950 text-slate-300"
@@ -363,7 +408,7 @@ export default function ConductorPosPage() {
               <button
                 type="button"
                 onClick={() => setQuickFareOverride(120)}
-                className={`rounded-xl border py-2.5 text-xs font-bold transition active:scale-[0.98] ${
+                className={`min-h-[48px] rounded-xl border px-3 py-2.5 text-xs font-bold transition active:scale-[0.98] ${
                   lockedFarePkr === 120
                     ? "border-emerald-400 bg-emerald-500/20 text-emerald-200"
                     : "border-white/10 bg-slate-950 text-slate-300"
@@ -373,59 +418,62 @@ export default function ConductorPosPage() {
               </button>
             </div>
 
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-              <label className="min-w-[200px] flex-1 text-xs text-slate-400">
+            <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
+              <label className="flex-1 text-xs text-slate-400">
                 Breeze Card Tap ID (NFC bridge)
                 <input
                   type="text"
                   value={breezeCardId}
                   onChange={(e) => setBreezeCardId(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 font-mono text-xs text-white focus:border-sky-400 focus:outline-none"
+                  className="mt-1 min-h-[44px] w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 font-mono text-xs text-white focus:border-sky-400 focus:outline-none"
                 />
               </label>
 
               <button
                 type="button"
                 onClick={() => setIsOffPeak((prev) => !prev)}
-                className={`mt-4 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                className={`min-h-[44px] rounded-xl border px-3.5 py-2 text-xs font-semibold transition ${
                   isOffPeak
                     ? "border-emerald-400/50 bg-emerald-500/15 text-emerald-300"
                     : "border-white/10 bg-slate-950 text-slate-400"
                 }`}
               >
-                {isOffPeak ? "Off-Peak Bonus (+25 pts)" : "Peak Hours (+15 pts)"}
+                {isOffPeak
+                  ? "Off-Peak Bonus (+25 pts)"
+                  : "Peak Hours (+15 pts)"}
               </button>
             </div>
 
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-cyan-500/25 bg-cyan-950/25 px-3 py-2.5">
-              <div className="flex items-center gap-2">
-                <Radar className="h-4 w-4 text-cyan-300" aria-hidden="true" />
-                <label className="text-[11px] text-cyan-100">
-                  Safar-Guard Boarding Pass:
-                  <input
-                    type="text"
-                    value={boardingPassengerName}
-                    onChange={(e) => setBoardingPassengerName(e.target.value)}
-                    className="ml-2 rounded-lg border border-white/10 bg-slate-950 px-2 py-1 text-xs text-white focus:border-cyan-400 focus:outline-none"
-                  />
-                </label>
+            <div className="mt-3 flex flex-col gap-2.5 rounded-xl border border-cyan-500/25 bg-cyan-950/25 p-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-1 flex-col gap-1.5 sm:flex-row sm:items-center">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-cyan-200">
+                  <Radar className="h-4 w-4 shrink-0 text-cyan-300" aria-hidden="true" />
+                  Safar-Guard Pass:
+                </span>
+                <input
+                  type="text"
+                  aria-label="Safar-Guard Boarding Passenger Name"
+                  value={boardingPassengerName}
+                  onChange={(e) => setBoardingPassengerName(e.target.value)}
+                  className="min-h-[44px] w-full rounded-lg border border-white/10 bg-slate-950 px-2.5 py-1.5 text-xs text-white focus:border-cyan-400 focus:outline-none sm:max-w-[200px]"
+                />
               </div>
               <button
                 type="button"
                 onClick={() => setEnableSafarGuard((prev) => !prev)}
-                className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                className={`min-h-[44px] shrink-0 rounded-lg border px-3 py-1.5 text-[11px] font-bold transition ${
                   enableSafarGuard
                     ? "border-cyan-400 bg-cyan-400 text-slate-950"
                     : "border-white/15 bg-slate-950 text-slate-400"
                 }`}
               >
                 {enableSafarGuard
-                  ? "Auto-Alert Relative ON (QR/Breeze)"
+                  ? "Auto-Alert Relative ON"
                   : "Auto-Alert Relative OFF"}
               </button>
             </div>
 
-            <div className="mt-4 grid gap-3 sm:grid-cols-3">
+            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
               {PAYMENT_OPTIONS.map((opt) => {
                 const Icon = opt.icon;
                 return (
@@ -434,10 +482,10 @@ export default function ConductorPosPage() {
                     type="button"
                     disabled={issuing !== null || !activeBus}
                     onClick={() => handleIssue(opt.method)}
-                    className="flex flex-col items-start gap-2 rounded-2xl border border-white/15 bg-slate-950 p-4 text-left transition hover:border-emerald-400 hover:bg-slate-800 active:scale-[0.97] disabled:opacity-50"
+                    className="flex min-h-[60px] flex-row items-center gap-3 rounded-2xl border border-white/15 bg-slate-950 p-4 text-left transition hover:border-emerald-400 hover:bg-slate-800 active:scale-[0.97] disabled:opacity-50 sm:flex-col sm:items-start sm:gap-2"
                   >
                     <Icon
-                      className="h-5 w-5 text-emerald-400"
+                      className="h-5 w-5 shrink-0 text-emerald-400"
                       aria-hidden="true"
                     />
                     <div>
@@ -454,7 +502,7 @@ export default function ConductorPosPage() {
             </div>
           </div>
 
-          <div className="rounded-2xl border border-white/10 bg-slate-900/85 p-5">
+          <div className="rounded-2xl border border-white/10 bg-slate-900/85 p-4 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="flex items-center gap-2 text-sm font-bold text-white">
@@ -468,9 +516,14 @@ export default function ConductorPosPage() {
                 <p className="mt-1 tabular-nums text-xs text-slate-300">
                   Onboard:{" "}
                   <strong className="text-white">
-                    {activeBus?.passengerCount ?? 0}/{activeBus?.capacity ?? 60}
+                    {activeBus?.passengerCount ?? 0}/
+                    {activeBus?.capacity ?? 60}
                   </strong>{" "}
-                  ({Math.max(0, BUS_SEATED_CAPACITY - (activeBus?.passengerCount ?? 0))}{" "}
+                  (
+                  {Math.max(
+                    0,
+                    BUS_SEATED_CAPACITY - (activeBus?.passengerCount ?? 0)
+                  )}{" "}
                   seats left) • Women Seats:{" "}
                   <strong className="text-pink-300">
                     {activeBus?.womenSeatsAvailable ?? 0}/{BUS_WOMEN_SEATS_MAX}
@@ -484,29 +537,29 @@ export default function ConductorPosPage() {
                   exiting || !activeBus || (activeBus.passengerCount ?? 0) <= 0
                 }
                 onClick={handlePassengerExit}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/40 bg-rose-500/15 px-3.5 py-2 text-xs font-bold text-rose-200 transition hover:bg-rose-500/25 active:scale-[0.97] disabled:opacity-40"
+                className="inline-flex min-h-[48px] w-full items-center justify-center gap-1.5 rounded-xl border border-rose-500/40 bg-rose-500/15 px-3.5 py-2 text-xs font-bold text-rose-200 transition hover:bg-rose-500/25 active:scale-[0.97] disabled:opacity-40 sm:w-auto"
               >
                 <UserMinus className="h-4 w-4" aria-hidden="true" />
-                <span>-1 Passenger Exit</span>
+                <span>{exiting ? "Updating..." : "-1 Passenger Exit"}</span>
               </button>
             </div>
 
-            <div className="mt-3 grid grid-cols-3 gap-2.5">
+            <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
               {CROWD_OPTIONS.map((opt) => {
                 const isActive = activeBus?.crowdStatus === opt.status;
                 return (
                   <button
                     key={opt.status}
                     type="button"
-                    disabled={!activeBus}
-                    onClick={() => handleCrowdToggle(opt.status)}
-                    className={`rounded-2xl border py-3.5 text-xs font-extrabold transition active:scale-[0.97] ${
+                    disabled={!activeBus || updatingCrowd !== null}
+                    onClick={() => void handleCrowdToggle(opt.status)}
+                    className={`min-h-[52px] rounded-2xl border px-3 py-3 text-xs font-extrabold transition active:scale-[0.97] disabled:opacity-50 ${
                       isActive
                         ? opt.activeClass
                         : "border-white/10 bg-slate-950 text-slate-300 hover:border-white/25"
                     }`}
                   >
-                    {opt.label}
+                    {updatingCrowd === opt.status ? "Syncing..." : opt.label}
                   </button>
                 );
               })}
@@ -532,9 +585,9 @@ export default function ConductorPosPage() {
             </p>
           </div>
 
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div className="rounded-2xl border border-white/10 bg-slate-900 p-4">
-              <p className="text-[11px] text-slate-400">Tickets</p>
+              <p className="text-[11px] text-slate-400">Tickets Issued</p>
               <p className="mt-1 tabular-nums text-2xl font-black text-white">
                 {totals.count}
               </p>
@@ -547,7 +600,7 @@ export default function ConductorPosPage() {
             </div>
             <div className="rounded-2xl border border-white/10 bg-slate-900 p-4">
               <p className="text-[11px] text-slate-400">Cash / Digital</p>
-              <p className="mt-1 tabular-nums font-mono text-xs font-bold text-slate-200">
+              <p className="mt-1 tabular-nums font-mono text-sm font-bold text-slate-200">
                 {totals.cashPkr} / {totals.digitalPkr}
               </p>
             </div>
@@ -563,10 +616,10 @@ export default function ConductorPosPage() {
                 {busSharedTrips.slice(0, 4).map((st) => (
                   <div
                     key={st.id}
-                    className="flex items-center justify-between rounded-xl border border-white/10 bg-slate-950/75 px-3 py-2 text-xs"
+                    className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-slate-950/75 px-3 py-2.5 text-xs"
                   >
-                    <div>
-                      <p className="font-semibold text-white">
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold text-white">
                         {st.passengerName} → {st.destinationStop}
                       </p>
                       <p className="font-mono text-[10px] text-slate-400">
@@ -580,7 +633,7 @@ export default function ConductorPosPage() {
                       href={`/track/${st.id}`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 rounded-lg bg-cyan-500/20 px-2 py-1 font-mono text-[10px] font-bold text-cyan-200 hover:bg-cyan-500/30"
+                      className="inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-lg bg-cyan-500/20 px-2.5 py-1 font-mono text-[10px] font-bold text-cyan-200 hover:bg-cyan-500/30"
                     >
                       <span>Track</span>
                       <ExternalLink className="h-3 w-3" aria-hidden="true" />
@@ -599,26 +652,42 @@ export default function ConductorPosPage() {
               />
               Live Ticket Feed
             </h2>
-            <div className="max-h-[340px] space-y-2 overflow-y-auto pr-1">
-              {tickets.map((t) => (
-                <div
-                  key={t.id}
-                  className="flex items-center justify-between rounded-xl border border-white/10 bg-slate-950/75 px-3 py-2.5 text-xs"
-                >
-                  <div>
-                    <p className="font-semibold text-white">
-                      {t.originStopName} → {t.destinationStopName}
-                    </p>
-                    <p className="font-mono text-[11px] text-slate-400">
-                      {t.busId} • {t.paymentMethod}
-                    </p>
+            {ticketsLoading && tickets.length === 0 ? (
+              <div className="space-y-2">
+                {Array.from({ length: 3 }).map((_, i) => (
+                  <div
+                    key={i}
+                    className="h-14 animate-pulse rounded-xl bg-slate-950/75"
+                  />
+                ))}
+              </div>
+            ) : tickets.length === 0 ? (
+              <p className="text-xs text-slate-400">
+                No tickets issued yet this shift. Tap Cash, QR Wallet, or Breeze
+                Card above.
+              </p>
+            ) : (
+              <div className="max-h-[340px] space-y-2 overflow-y-auto pr-1">
+                {tickets.map((t) => (
+                  <div
+                    key={t.id}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-slate-950/75 px-3 py-2.5 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold text-white">
+                        {t.originStopName} → {t.destinationStopName}
+                      </p>
+                      <p className="font-mono text-[11px] text-slate-400">
+                        {t.busId} • {t.paymentMethod}
+                      </p>
+                    </div>
+                    <span className="shrink-0 tabular-nums font-mono text-sm font-bold text-emerald-300">
+                      Rs. {t.farePkr}
+                    </span>
                   </div>
-                  <span className="tabular-nums font-mono text-sm font-bold text-emerald-300">
-                    Rs. {t.farePkr}
-                  </span>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </div>
         </aside>
       </div>

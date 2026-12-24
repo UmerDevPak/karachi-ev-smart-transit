@@ -106,12 +106,12 @@ export default function HomePage() {
         className="pointer-events-none absolute inset-x-0 -top-40 h-[420px] bg-[radial-gradient(ellipse_at_top,rgba(16,185,129,0.18),transparent_68%)]"
       />
 
-      <div className="relative mx-auto flex w-full max-w-6xl flex-col gap-10 px-6 py-12">
+      <div className="relative mx-auto flex w-full max-w-6xl flex-col gap-8 px-4 py-8 sm:gap-10 sm:px-6 sm:py-12">
         <motion.header
           initial={shouldReduceMotion ? false : { opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.28, ease: [0.23, 1, 0.32, 1] }}
-          className="flex flex-col gap-6 rounded-3xl border border-white/10 bg-slate-900/70 p-8 shadow-2xl backdrop-blur-xl"
+          className="flex flex-col gap-5 rounded-3xl border border-white/10 bg-slate-900/70 p-5 shadow-2xl backdrop-blur-xl sm:gap-6 sm:p-8"
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <span className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-1 text-xs font-semibold text-emerald-300">
@@ -149,7 +149,7 @@ export default function HomePage() {
               type="button"
               onClick={handleLaunchJudgeDemo}
               disabled={launching}
-              className="inline-flex items-center gap-2.5 rounded-2xl bg-emerald-400 px-6 py-3.5 text-sm font-bold text-slate-950 shadow-lg shadow-emerald-500/25 transition hover:bg-emerald-300 active:scale-[0.98] disabled:opacity-60"
+              className="inline-flex min-h-[48px] w-full items-center justify-center gap-2.5 rounded-2xl bg-emerald-400 px-6 py-3.5 text-sm font-bold text-slate-950 shadow-lg shadow-emerald-500/25 transition hover:bg-emerald-300 active:scale-[0.98] disabled:opacity-60 sm:w-auto"
             >
               {launching ? (
                 <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
