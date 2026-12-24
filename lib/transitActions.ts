@@ -375,8 +375,9 @@ export async function issueTicket(
     destinationStopName: input.destinationStopName,
     distanceKm: Math.round(input.distanceKm * 10) / 10,
     farePkr,
-    passengerCategory,
-    subsidyPkr,
+    ...(passengerCategory === "regular"
+      ? {}
+      : { passengerCategory, subsidyPkr }),
     paymentMethod: input.paymentMethod,
     status: input.paymentMethod === "Breeze_Card_Tap" ? "synced" : "issued",
     issuedAt: nowIso,

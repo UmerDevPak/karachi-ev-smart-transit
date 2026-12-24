@@ -1,47 +1,31 @@
 @import "tailwindcss";
 
 /*
- * Karachi transit signage system. Light by default so it reads in direct sun
- * at a bus stop; `.theme-night` (driver cab) swaps the same tokens for dark.
+ * Night-service theme: obsidian ground, glass edges, and colour reserved for the
+ * four lines and for status. The lit LED board is the one loud element.
  */
 @theme {
-  --color-paper: #edf0f4;
-  --color-panel: #ffffff;
-  --color-inset: #e3e8ee;
-  --color-ink: #0e1a2b;
-  --color-muted: #4d5c73;
-  --color-line: #d3dae3;
-  --color-brand: #b30f27;
-  --color-ok: #00704a;
-  --color-warn: #8a5300;
-  --color-bad: #b42318;
-  --color-ev1: #007a4d;
-  --color-ev3: #0b5cad;
-  --color-on-accent: #ffffff;
+  --color-paper: #06090f;
+  --color-panel: #0c1322;
+  --color-inset: #151f33;
+  --color-ink: #f1f5fb;
+  --color-muted: #9aa9c0;
+  --color-line: rgb(255 255 255 / 0.11);
+  --color-brand: #3b82f6;
+  --color-ok: #34d399;
+  --color-warn: #fbbf24;
+  --color-bad: #f87171;
+  --color-gps: #60a5fa;
+  --color-ev1: #10b981;
+  --color-ev3: #a78bfa;
+  --color-on-accent: #06090f;
 }
 
 @theme inline {
-  --font-sans: var(--font-barlow), system-ui, sans-serif;
-  --font-display: var(--font-barlow-condensed), var(--font-barlow), sans-serif;
+  --font-sans: var(--font-space-grotesk), system-ui, sans-serif;
+  --font-display: var(--font-space-grotesk), system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
   --font-urdu: var(--font-urdu-face), serif;
-  --font-mono: var(--font-barlow), system-ui, sans-serif;
-}
-
-.theme-night {
-  --color-paper: #0a111c;
-  --color-panel: #131d2b;
-  --color-inset: #1d2a3b;
-  --color-ink: #f2f6fb;
-  --color-muted: #a7b6ca;
-  --color-line: #2b3a4f;
-  --color-ok: #3fd69a;
-  --color-warn: #ffc247;
-  --color-bad: #ff7468;
-  --color-ev3: #6db2ff;
-  --color-on-accent: #07101b;
-  background-color: var(--color-paper);
-  color: var(--color-ink);
-  color-scheme: dark;
 }
 
 html,
@@ -50,22 +34,17 @@ body {
   overflow-x: hidden;
   background-color: var(--color-paper);
   color: var(--color-ink);
-  color-scheme: light;
+  color-scheme: dark;
 }
 
 h1,
 h2 {
-  font-family: var(--font-barlow-condensed), var(--font-barlow), sans-serif;
-  letter-spacing: -0.005em;
+  letter-spacing: -0.02em;
 }
 
 :focus-visible {
-  outline: 3px solid var(--color-ev3);
+  outline: 3px solid var(--color-gps);
   outline-offset: 2px;
-}
-
-.tabular-nums {
-  font-variant-numeric: tabular-nums;
 }
 
 .no-scrollbar::-webkit-scrollbar {
@@ -77,20 +56,130 @@ h2 {
   scrollbar-width: none;
 }
 
+/* Dot-matrix texture and lamp glow of a bus destination board. */
+.led-board {
+  background-image: radial-gradient(rgb(0 0 0 / 0.45) 0.6px, transparent 0.9px);
+  background-size: 3px 3px;
+  text-shadow: 0 0 7px color-mix(in srgb, currentColor 45%, transparent);
+}
+
+/* ---- Leaflet ---- */
+
 .leaflet-container {
-  background: #e3e8ee;
-  font-family: var(--font-barlow), system-ui, sans-serif;
+  background: #080d17;
+  font-family: var(--font-space-grotesk), system-ui, sans-serif;
+}
+
+/* OpenStreetMap tiles recoloured for the dark theme when no CARTO key is set. */
+.tiles-darkened {
+  filter: invert(1) hue-rotate(190deg) brightness(0.72) contrast(0.92)
+    saturate(0.35);
 }
 
 .leaflet-popup-content-wrapper,
 .leaflet-popup-tip {
-  background: #ffffff !important;
-  color: #0e1a2b !important;
-  border: 1px solid #d3dae3;
-  box-shadow: 0 12px 28px -12px rgba(14, 26, 43, 0.35) !important;
+  background: var(--color-panel) !important;
+  color: var(--color-ink) !important;
+  border: 1px solid var(--color-line);
+  box-shadow: 0 16px 32px -12px rgb(0 0 0 / 0.8) !important;
+}
+
+.leaflet-popup-content p {
+  margin: 0 !important;
+}
+
+.leaflet-bar a,
+.leaflet-control-attribution {
+  background: rgb(12 19 34 / 0.92) !important;
+  color: var(--color-muted) !important;
+  border-color: var(--color-line) !important;
+}
+
+.leaflet-control-attribution a {
+  color: var(--color-ink) !important;
 }
 
 .leaflet-div-icon {
   background: transparent !important;
   border: none !important;
+}
+
+/* Buses glide between GPS fixes. Leaflet moves every marker when the map zooms,
+   so the glide is switched off for the length of a zoom. */
+.leaflet-marker-icon.bus-marker {
+  transition:
+    transform 1.4s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.3s;
+}
+
+.map-zooming .leaflet-marker-icon.bus-marker {
+  transition: none;
+}
+
+.map-zooming .leaflet-zoom-anim .leaflet-marker-icon.bus-marker {
+  transition: transform 0.25s cubic-bezier(0, 0, 0.25, 1);
+}
+
+.map-ring,
+.map-ring::after,
+.gps-dot::after {
+  border-radius: 9999px;
+}
+
+.map-ring {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  transform: translate(-50%, -50%);
+  border: 2.5px solid #ffffff;
+  background: #06090f;
+}
+
+.map-ring::after,
+.gps-dot::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border: 2px solid currentColor;
+  animation: radar 2.2s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+.map-ring--active {
+  width: 24px;
+  height: 24px;
+  border-color: var(--color-warn);
+}
+
+.gps-dot {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  transform: translate(-50%, -50%);
+  border-radius: 9999px;
+  border: 3px solid #ffffff;
+  background: #3b82f6;
+  color: #60a5fa;
+  box-shadow: 0 0 18px #3b82f6;
+}
+
+@keyframes radar {
+  from {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  to {
+    transform: scale(3);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .leaflet-marker-icon.bus-marker {
+    transition: none;
+  }
+
+  .map-ring::after,
+  .gps-dot::after {
+    animation: none;
+  }
 }

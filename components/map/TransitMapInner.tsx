@@ -2,8 +2,9 @@
 
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
-import React, { useEffect } from "react";
+import React, { useEffect, useMemo } from "react";
 import {
+  AttributionControl,
   CircleMarker,
   MapContainer,
   Marker,
@@ -12,11 +13,15 @@ import {
   TileLayer,
   useMap,
 } from "react-leaflet";
+import { busHeadsign, getLine } from "@/lib/lines";
 import type {
   BusTelemetry,
   ChargingDepot,
+  JourneyPlan,
   RouteId,
+  RouteStop,
   TransitRoute,
+  UserLocation,
 } from "@/types/transit";
 
 export interface TransitMapProps {
@@ -26,173 +31,241 @@ export interface TransitMapProps {
   selectedRouteId?: RouteId | "ALL";
   selectedBusId?: string | null;
   pickupStopHighlight?: { lat: number; lng: number; name: string } | null;
+  userLocation?: UserLocation | null;
+  /** Highlights this trip and dims every other line. */
+  journey?: JourneyPlan | null;
   onSelectBus?: (bus: BusTelemetry) => void;
   center?: [number, number];
   zoom?: number;
   className?: string;
 }
 
-const KARACHI_CENTER: [number, number] = [24.884, 67.115];
+const KARACHI_CENTER: [number, number] = [24.905, 67.105];
 
-function MapFocusController({ center }: { center?: [number, number] }) {
+// CARTO stamps "API key required" on dark_all tiles fetched without a key.
+const CARTO_KEY = process.env.NEXT_PUBLIC_CARTO_BASEMAP_KEY;
+const OSM_CREDIT =
+  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
+
+/** Names come from the database, so they must not be able to inject markup. */
+function escapeHtml(text: string): string {
+  return text.replace(
+    /[&<>"']/g,
+    (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        c
+      ] as string
+  );
+}
+
+function pointIcon(html: string, className = ""): L.DivIcon {
+  return L.divIcon({
+    html,
+    className: `leaflet-div-icon ${className}`,
+    iconSize: [0, 0],
+    iconAnchor: [0, 0],
+  });
+}
+
+function FollowSelectedBus({ lat, lng }: { lat?: number; lng?: number }) {
   const map = useMap();
   useEffect(() => {
-    if (!center) return;
-    map.panTo(center, { animate: true, duration: 0.45 });
-  }, [center, map]);
+    if (lat === undefined || lng === undefined) return;
+    map.panTo([lat, lng], { animate: true, duration: 0.8 });
+  }, [lat, lng, map]);
   return null;
 }
 
-function MapResizeController() {
+/** Frames the whole trip, or the rider's position before a trip is chosen. */
+function FrameTrip({
+  journey,
+  userLocation,
+}: {
+  journey: JourneyPlan | null;
+  userLocation: UserLocation | null;
+}) {
+  const map = useMap();
+  const points = useMemo<[number, number][]>(() => {
+    if (!userLocation) return [];
+    const here: [number, number] = [userLocation.lat, userLocation.lng];
+    if (!journey) return [here];
+    return [
+      here,
+      ...journey.legs.flatMap((leg) =>
+        leg.stops.map((s): [number, number] => [s.lat, s.lng])
+      ),
+    ];
+  }, [journey, userLocation]);
+  // Live bus updates rebuild the plan, so compare by value before moving the map.
+  const key = JSON.stringify(points);
+
+  useEffect(() => {
+    const target = JSON.parse(key) as [number, number][];
+    if (target.length === 0) return;
+    if (target.length === 1) map.flyTo(target[0], 14, { duration: 0.8 });
+    else
+      map.flyToBounds(L.latLngBounds(target), {
+        padding: [44, 44],
+        duration: 0.9,
+      });
+  }, [key, map]);
+  return null;
+}
+
+function MapHousekeeping() {
   const map = useMap();
   useEffect(() => {
     const container = map.getContainer();
-    const initialTimer = window.setTimeout(() => {
-      map.invalidateSize();
-    }, 100);
+    const initialTimer = window.setTimeout(() => map.invalidateSize(), 100);
 
     let rafId: number | null = null;
     const observer = new ResizeObserver(() => {
       if (rafId !== null) window.cancelAnimationFrame(rafId);
-      rafId = window.requestAnimationFrame(() => {
-        map.invalidateSize();
-      });
+      rafId = window.requestAnimationFrame(() => map.invalidateSize());
     });
     observer.observe(container);
 
+    let zoomTimer: number | undefined;
+    const onZoomStart = () => {
+      window.clearTimeout(zoomTimer);
+      container.classList.add("map-zooming");
+    };
+    const onZoomEnd = () => {
+      window.clearTimeout(zoomTimer);
+      zoomTimer = window.setTimeout(
+        () => container.classList.remove("map-zooming"),
+        80
+      );
+    };
+    map.on("zoomstart", onZoomStart);
+    map.on("zoomend", onZoomEnd);
+
     return () => {
       window.clearTimeout(initialTimer);
+      window.clearTimeout(zoomTimer);
       if (rafId !== null) window.cancelAnimationFrame(rafId);
       observer.disconnect();
+      map.off("zoomstart", onZoomStart);
+      map.off("zoomend", onZoomEnd);
     };
   }, [map]);
   return null;
 }
 
-function createBusDivIcon(bus: BusTelemetry, isSelected: boolean): L.DivIcon {
-  const isLow = bus.batteryPercent < 25;
-  const crowdColor =
-    bus.crowdStatus === "seats_available"
-      ? "#10b981"
-      : bus.crowdStatus === "standing"
-        ? "#f59e0b"
-        : "#ef4444";
+/** Keeps its icon until the visible text changes, so the marker can glide. */
+function BusMarker({
+  bus,
+  route,
+  selected,
+  dimmed,
+  onSelect,
+}: {
+  bus: BusTelemetry;
+  route?: TransitRoute;
+  selected: boolean;
+  dimmed: boolean;
+  onSelect?: (bus: BusTelemetry) => void;
+}) {
+  const { routeId, batteryPercent, isHybridFallback } = bus;
+  const delay = bus.trafficAhead === "clear" ? 0 : (bus.delayMins ?? 0);
+  const icon = useMemo(() => {
+    const line = getLine(routeId);
+    const low = batteryPercent < 25;
+    return pointIcon(
+      `<div class="led-board" style="display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border-radius:9999px;transform:translate(-50%,-50%);white-space:nowrap;font:700 11px var(--font-jetbrains-mono),monospace;color:${line.lineColor};background-color:${line.badgeBg};border:${selected ? "2.5px solid #fff" : `1.5px solid ${line.lineColor}`};box-shadow:0 0 14px ${line.lineColor}66">
+        <span>${escapeHtml(routeId)} • <span style="color:${low ? "#fca5a5" : "#f1f5fb"}">${Number(batteryPercent)}%</span></span>
+        ${delay > 0 ? `<span style="color:#fbbf24">+${Number(delay)}m</span>` : ""}
+        ${isHybridFallback ? '<span style="color:#fbbf24">HYB</span>' : ""}
+      </div>`,
+      "bus-marker"
+    );
+  }, [routeId, batteryPercent, isHybridFallback, delay, selected]);
 
-  const borderColor = isSelected
-    ? "#ffffff"
-    : bus.trafficAhead === "heavy_gridlock"
-      ? "#ef4444"
-      : isLow
-        ? "#ef4444"
-        : "#10b981";
-
-  const badgeBg = isLow ? "#8f1d14" : "#0e1a2b";
-
-  const trafficChip =
-    bus.trafficAhead === "heavy_gridlock"
-      ? `<span style="background:#ef4444;color:#ffffff;padding:0 4px;border-radius:4px;font-size:9px;">+${bus.delayMins || 12}m</span>`
-      : bus.trafficAhead === "moderate"
-        ? `<span style="background:#f59e0b;color:#020617;padding:0 4px;border-radius:4px;font-size:9px;">+${bus.delayMins || 5}m</span>`
-        : "";
-
-  const html = `
-    <div style="
-      display:inline-flex;
-      align-items:center;
-      gap:5px;
-      padding:4px 8px;
-      border-radius:9999px;
-      background:${badgeBg};
-      border:2px solid ${borderColor};
-      box-shadow:0 8px 20px rgba(0,0,0,0.55);
-      color:#f8fafc;
-      font-size:11px;
-      font-weight:700;
-      white-space:nowrap;
-      transform:translate(-50%,-50%);
-    ">
-      <span style="width:8px;height:8px;border-radius:9999px;background:${crowdColor};display:inline-block;"></span>
-      <span>${bus.fleetNumber}</span>
-      <span style="color:${isLow ? "#fca5a5" : "#6ee7b7"};font-family:monospace;">${bus.batteryPercent}%</span>
-      ${trafficChip}
-      ${bus.isHybridFallback ? '<span style="background:#f59e0b;color:#020617;padding:0 4px;border-radius:4px;font-size:9px;">HYB</span>' : ""}
-    </div>
-  `;
-
-  return L.divIcon({
-    html,
-    className: "leaflet-div-icon",
-    iconSize: [0, 0],
-    iconAnchor: [0, 0],
-  });
+  return (
+    <Marker
+      position={[bus.lat, bus.lng]}
+      icon={icon}
+      opacity={dimmed ? 0.3 : 1}
+      zIndexOffset={selected ? 1000 : 500}
+      eventHandlers={{ click: () => onSelect?.(bus) }}
+    >
+      <Popup>
+        <div className="space-y-1 text-xs">
+          <p className="text-sm font-bold">
+            {bus.fleetNumber} to {busHeadsign(bus, route)}
+          </p>
+          <p>
+            Next: {bus.nextStopName}, {bus.etaMinutes} min
+          </p>
+          <p className="text-muted">
+            {bus.passengerCount}/{bus.capacity} on board, women&rsquo;s seats{" "}
+            {bus.womenSeatsAvailable ?? 0}
+          </p>
+          <p className="text-muted">
+            Battery {bus.batteryPercent}%, {bus.speedKmh} km/h
+          </p>
+        </div>
+      </Popup>
+    </Marker>
+  );
 }
 
-function createDepotDivIcon(depot: ChargingDepot): L.DivIcon {
-  const palette =
+function depotIcon(depot: ChargingDepot): L.DivIcon {
+  const [color, tag] =
     depot.powerSource === "KE_Grid"
-      ? { bg: "#064e3b", border: "#10b981", tag: "KE" }
+      ? ["#34d399", "KE"]
       : depot.powerSource === "Solar_Backup"
-        ? { bg: "#78350f", border: "#f59e0b", tag: "SOLAR" }
-        : { bg: "#7f1d1d", border: "#ef4444", tag: "OFFLINE" };
-
-  const html = `
-    <div style="
-      display:inline-flex;
-      align-items:center;
-      gap:5px;
-      padding:4px 8px;
-      border-radius:10px;
-      background:${palette.bg};
-      border:1.5px solid ${palette.border};
-      box-shadow:0 6px 16px rgba(0,0,0,0.5);
-      color:#f8fafc;
-      font-size:10px;
-      font-weight:700;
-      white-space:nowrap;
-      transform:translate(-50%,-50%);
-    ">
-      <span style="color:${palette.border};">⚡</span>
-      <span>${palette.tag}</span>
-      <span style="opacity:0.85;">${depot.availableChargers}/${depot.totalChargers}</span>
-    </div>
-  `;
-
-  return L.divIcon({
-    html,
-    className: "leaflet-div-icon",
-    iconSize: [0, 0],
-    iconAnchor: [0, 0],
-  });
+        ? ["#fbbf24", "SOLAR"]
+        : ["#f87171", "NO POWER"];
+  return pointIcon(
+    `<div style="display:inline-flex;gap:4px;padding:2px 6px;border-radius:5px;transform:translate(-50%,-50%);white-space:nowrap;font:600 10px var(--font-jetbrains-mono),monospace;color:${color};background:rgba(12,19,34,.92);border:1px solid ${color}55">⚡ ${tag} ${Number(depot.availableChargers)}/${Number(depot.totalChargers)}</div>`
+  );
 }
 
-function createPickupStopDivIcon(name: string): L.DivIcon {
-  const html = `
-    <div style="
-      display:inline-flex;
-      align-items:center;
-      gap:6px;
-      padding:5px 10px;
-      border-radius:9999px;
-      background:rgba(8,51,68,0.96);
-      border:2px solid #22d3ee;
-      box-shadow:0 0 0 4px rgba(34,211,238,0.22), 0 8px 20px rgba(0,0,0,0.6);
-      color:#ecfeff;
-      font-size:11px;
-      font-weight:800;
-      white-space:nowrap;
-      transform:translate(-50%,-120%);
-    ">
-      <span>📍</span>
-      <span>PICKUP: ${name}</span>
-    </div>
-  `;
+const ringIcon = (active: boolean) =>
+  pointIcon(
+    `<div class="map-ring ${active ? "map-ring--active" : ""}" style="color:${active ? "#fbbf24" : "#ffffff"}"></div>`
+  );
+const HUB_ICON = ringIcon(false);
+const TRANSFER_ICON = ringIcon(true);
+const GPS_ICON = pointIcon('<div class="gps-dot"></div>');
 
-  return L.divIcon({
-    html,
-    className: "leaflet-div-icon",
-    iconSize: [0, 0],
-    iconAnchor: [0, 0],
-  });
+function GlowLine({
+  points,
+  color,
+  dimmed = false,
+  strong = false,
+}: {
+  points: [number, number][];
+  color: string;
+  dimmed?: boolean;
+  strong?: boolean;
+}) {
+  if (points.length < 2) return null;
+  return (
+    <>
+      {!dimmed && (
+        <Polyline
+          positions={points}
+          pathOptions={{
+            color,
+            weight: strong ? 18 : 12,
+            opacity: strong ? 0.35 : 0.18,
+          }}
+          interactive={false}
+        />
+      )}
+      <Polyline
+        positions={points}
+        pathOptions={{
+          color,
+          weight: strong ? 6 : 4,
+          opacity: dimmed ? 0.18 : 0.95,
+        }}
+        interactive={false}
+      />
+    </>
+  );
 }
 
 export default function TransitMapInner({
@@ -202,28 +275,44 @@ export default function TransitMapInner({
   selectedRouteId = "ALL",
   selectedBusId = null,
   pickupStopHighlight = null,
+  userLocation = null,
+  journey = null,
   onSelectBus,
   center = KARACHI_CENTER,
   zoom = 12,
-  className = "h-[460px] w-full rounded-lg overflow-hidden border border-line bg-inset",
+  className = "h-[460px] w-full rounded-xl overflow-hidden border border-line bg-inset",
 }: TransitMapProps) {
-  const visibleRoutes =
-    selectedRouteId === "ALL"
-      ? routes
-      : routes.filter((r) => r.id === selectedRouteId);
+  // A planned trip can use any line, so it overrides the line filter.
+  const showAll = selectedRouteId === "ALL" || journey !== null;
+  const visibleRoutes = showAll
+    ? routes
+    : routes.filter((r) => r.id === selectedRouteId);
+  const visibleBuses = showAll
+    ? buses
+    : buses.filter((b) => b.routeId === selectedRouteId);
+  const journeyLines = new Set(journey?.legs.map((l) => l.routeId));
+  const isDimmed = (id: RouteId) => journey !== null && !journeyLines.has(id);
 
-  const visibleBuses =
-    selectedRouteId === "ALL"
-      ? buses
-      : buses.filter((b) => b.routeId === selectedRouteId);
-
-  const routeMap = new Map<string, TransitRoute>();
-  for (const r of routes) routeMap.set(r.id, r);
+  const hubs = new Map<string, { stop: RouteStop; lines: RouteId[] }>();
+  for (const route of visibleRoutes) {
+    for (const stop of route.stops) {
+      if (!stop.interchangeWith?.length || hubs.has(stop.name)) continue;
+      hubs.set(stop.name, { stop, lines: [route.id, ...stop.interchangeWith] });
+    }
+  }
 
   const selectedBus = visibleBuses.find((b) => b.id === selectedBusId);
-  const focusCenter: [number, number] | undefined = selectedBus
-    ? [selectedBus.lat, selectedBus.lng]
-    : undefined;
+  const boarding = journey?.walkToStop.boardingStop;
+  const transfer = journey?.transfer;
+
+  const pickupIcon = useMemo(
+    () =>
+      pickupStopHighlight &&
+      pointIcon(
+        `<div style="padding:5px 10px;border-radius:9999px;transform:translate(-50%,-150%);white-space:nowrap;font-weight:700;font-size:11px;color:#06090f;background:#a78bfa">Pickup: ${escapeHtml(pickupStopHighlight.name)}</div>`
+      ),
+    [pickupStopHighlight]
+  );
 
   return (
     <div className={`relative ${className}`}>
@@ -231,189 +320,209 @@ export default function TransitMapInner({
         center={center}
         zoom={zoom}
         scrollWheelZoom={false}
+        attributionControl={false}
         className="z-0 h-full w-full"
       >
-        <MapFocusController center={focusCenter} />
-        <MapResizeController />
-        <TileLayer
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-        />
+        <FollowSelectedBus lat={selectedBus?.lat} lng={selectedBus?.lng} />
+        <FrameTrip journey={journey} userLocation={userLocation} />
+        <MapHousekeeping />
+        {/* Bottom left, clear of the assistant button. */}
+        <AttributionControl position="bottomleft" />
+        {CARTO_KEY ? (
+          <TileLayer
+            attribution={`${OSM_CREDIT} &copy; <a href="https://carto.com/attributions">CARTO</a>`}
+            url={`https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png?key=${encodeURIComponent(CARTO_KEY)}`}
+          />
+        ) : (
+          <TileLayer
+            attribution={OSM_CREDIT}
+            className="tiles-darkened"
+            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+          />
+        )}
 
-        {visibleRoutes.map((route) => (
-          <React.Fragment key={route.id}>
-            {route.polyline.length > 1 && (
-              <Polyline
-                positions={route.polyline.map((p) => [p.lat, p.lng])}
+        {visibleRoutes.map((route) => {
+          const color = getLine(route.id).lineColor;
+          return (
+            <React.Fragment key={route.id}>
+              <GlowLine
+                points={route.polyline.map((p) => [p.lat, p.lng])}
+                color={color}
+                dimmed={journey !== null}
+              />
+              {route.stops.map((stop) => (
+                <CircleMarker
+                  key={stop.id}
+                  center={[stop.lat, stop.lng]}
+                  radius={5}
+                  pathOptions={{
+                    color,
+                    fillColor: "#06090f",
+                    fillOpacity: 1,
+                    weight: 2.5,
+                    opacity: journey ? 0.35 : 1,
+                  }}
+                >
+                  <Popup>
+                    <div className="space-y-1 text-xs">
+                      <p className="text-sm font-bold">{stop.name}</p>
+                      {stop.urduName && (
+                        <p lang="ur" dir="rtl" className="font-urdu leading-8">
+                          {stop.urduName}
+                        </p>
+                      )}
+                      <p className="text-muted">
+                        {route.code}, {stop.kmFromOrigin} km from {route.origin}
+                      </p>
+                    </div>
+                  </Popup>
+                </CircleMarker>
+              ))}
+            </React.Fragment>
+          );
+        })}
+
+        {journey?.legs.map((leg) => (
+          <React.Fragment key={`${leg.routeId}-${leg.boardStop.id}`}>
+            <GlowLine
+              points={leg.stops.map((s) => [s.lat, s.lng])}
+              color={leg.lineColor}
+              strong
+            />
+            {leg.stops.map((s) => (
+              <CircleMarker
+                key={s.id}
+                center={[s.lat, s.lng]}
+                radius={5}
+                interactive={false}
                 pathOptions={{
-                  color: route.colorHex,
-                  weight: 5,
-                  opacity: 0.8,
+                  color: "#ffffff",
+                  fillColor: leg.lineColor,
+                  fillOpacity: 1,
+                  weight: 2,
                 }}
               />
-            )}
-            {route.stops.map((stop) => (
-              <CircleMarker
-                key={stop.id}
-                center={[stop.lat, stop.lng]}
-                radius={stop.isBreezeTransfer ? 7 : 5}
-                pathOptions={{
-                  color: stop.isBreezeTransfer ? "#007a4d" : route.colorHex,
-                  fillColor: "#ffffff",
-                  fillOpacity: 1,
-                  weight: 2.5,
-                }}
-              >
-                <Popup>
-                  <div className="space-y-1 text-xs">
-                    <p className="font-bold text-ink">{stop.name}</p>
-                    {stop.urduName && (
-                      <p className="text-muted">{stop.urduName}</p>
-                    )}
-                    <p className="font-mono text-muted">
-                      {route.code} • {stop.kmFromOrigin} km from origin
-                    </p>
-                    {stop.isBreezeTransfer && (
-                      <p className="font-semibold text-ok">
-                        BRT Green Line Breeze Card Transfer
-                      </p>
-                    )}
-                  </div>
-                </Popup>
-              </CircleMarker>
             ))}
           </React.Fragment>
         ))}
 
-        {/* Color-coded traffic warning segments ahead of affected buses */}
+        {userLocation && boarding && (
+          <Polyline
+            positions={[
+              [userLocation.lat, userLocation.lng],
+              [boarding.lat, boarding.lng],
+            ]}
+            pathOptions={{ color: "#60a5fa", weight: 4, dashArray: "2 9" }}
+          />
+        )}
+        {transfer && transfer.walkMeters > 0 && (
+          <Polyline
+            positions={[
+              [transfer.fromStop.lat, transfer.fromStop.lng],
+              [transfer.toStop.lat, transfer.toStop.lng],
+            ]}
+            pathOptions={{ color: "#fbbf24", weight: 4, dashArray: "2 9" }}
+          />
+        )}
+
+        {/* The stretch of road ahead of a delayed bus */}
         {visibleBuses.map((bus) => {
           if (!bus.trafficAhead || bus.trafficAhead === "clear") return null;
-          const route = routeMap.get(bus.routeId);
-          if (!route || route.stops.length < 2) return null;
-          const nextIdx = (bus.currentStopIndex + 1) % route.stops.length;
-          const nextStop = route.stops[nextIdx];
-          if (!nextStop) return null;
-
-          const segColor =
-            bus.trafficAhead === "heavy_gridlock" ? "#ef4444" : "#f59e0b";
-
+          if (isDimmed(bus.routeId)) return null;
+          const next = routes
+            .find((r) => r.id === bus.routeId)
+            ?.stops.find((s) => s.id === bus.nextStopId);
+          if (!next) return null;
           return (
             <Polyline
               key={`traffic-${bus.id}`}
               positions={[
                 [bus.lat, bus.lng],
-                [nextStop.lat, nextStop.lng],
+                [next.lat, next.lng],
               ]}
               pathOptions={{
-                color: segColor,
+                color:
+                  bus.trafficAhead === "heavy_gridlock" ? "#f87171" : "#fbbf24",
                 weight: 8,
-                opacity: 0.9,
-                dashArray: "8 6",
+                opacity: 0.8,
+                dashArray: "8 8",
               }}
             />
           );
         })}
 
-        {pickupStopHighlight && (
+        {[...hubs.values()].map(({ stop, lines }) => {
+          if (journey && transfer?.fromStop.name !== stop.name) return null;
+          return (
+            <Marker
+              key={stop.name}
+              position={[stop.lat, stop.lng]}
+              icon={journey ? TRANSFER_ICON : HUB_ICON}
+              title={`${stop.name} interchange`}
+            >
+              <Popup>
+                <div className="space-y-1 text-xs">
+                  <p className="text-sm font-bold">{stop.name}</p>
+                  <p className="text-muted">Change here for {lines.join(", ")}</p>
+                </div>
+              </Popup>
+            </Marker>
+          );
+        })}
+        {transfer && !hubs.has(transfer.fromStop.name) && (
           <Marker
-            position={[pickupStopHighlight.lat, pickupStopHighlight.lng]}
-            icon={createPickupStopDivIcon(pickupStopHighlight.name)}
-          >
-            <Popup>
-              <div className="space-y-1 text-xs">
-                <p className="font-bold text-ev3">
-                  Safar-Guard Pickup Stop
-                </p>
-                <p className="font-semibold text-ink">
-                  {pickupStopHighlight.name}
-                </p>
-              </div>
-            </Popup>
-          </Marker>
+            position={[transfer.fromStop.lat, transfer.fromStop.lng]}
+            icon={TRANSFER_ICON}
+            title={`Change at ${transfer.fromStop.name}`}
+          />
         )}
 
-        {chargingDepots.map((depot) => (
+        {pickupStopHighlight && pickupIcon && (
           <Marker
-            key={depot.id}
-            position={[depot.lat, depot.lng]}
-            icon={createDepotDivIcon(depot)}
-          >
-            <Popup>
-              <div className="space-y-1 text-xs">
-                <p className="font-bold text-ink">{depot.name}</p>
-                <p className="text-muted">
-                  Power:{" "}
-                  <span className="font-semibold">{depot.powerSource}</span>
-                </p>
-                <p className="tabular-nums text-muted">
-                  Chargers: {depot.availableChargers}/{depot.totalChargers} free
-                </p>
-                <p className="tabular-nums text-muted">
-                  Grid: {depot.gridVoltageKv} kV • Solar: {depot.solarReservePct}%
-                </p>
-              </div>
-            </Popup>
-          </Marker>
-        ))}
+            position={[pickupStopHighlight.lat, pickupStopHighlight.lng]}
+            icon={pickupIcon}
+          />
+        )}
+
+        {!journey &&
+          chargingDepots.map((depot) => (
+            <Marker
+              key={depot.id}
+              position={[depot.lat, depot.lng]}
+              icon={depotIcon(depot)}
+            >
+              <Popup>
+                <div className="space-y-1 text-xs">
+                  <p className="text-sm font-bold">{depot.name}</p>
+                  <p className="text-muted">
+                    {depot.availableChargers} of {depot.totalChargers} chargers
+                    free, solar {depot.solarReservePct}%
+                  </p>
+                </div>
+              </Popup>
+            </Marker>
+          ))}
+
+        {userLocation && (
+          <Marker
+            position={[userLocation.lat, userLocation.lng]}
+            icon={GPS_ICON}
+            title={userLocation.label}
+            zIndexOffset={900}
+          />
+        )}
 
         {visibleBuses.map((bus) => (
-          <Marker
+          <BusMarker
             key={bus.id}
-            position={[bus.lat, bus.lng]}
-            icon={createBusDivIcon(bus, bus.id === selectedBusId)}
-            eventHandlers={{
-              click: () => onSelectBus?.(bus),
-            }}
-          >
-            <Popup>
-              <div className="space-y-1 text-xs">
-                <p className="font-bold text-ink">
-                  {bus.fleetNumber} ({bus.routeId})
-                </p>
-                <p className="tabular-nums text-muted">
-                  Battery: {bus.batteryPercent}% ({bus.estimatedRangeKm} km) •{" "}
-                  {bus.speedKmh} km/h
-                </p>
-                <p className="tabular-nums text-muted">
-                  Load: {bus.passengerCount}/{bus.capacity} (
-                  {bus.crowdStatus.replace("_", " ")}) • Women seats:{" "}
-                  {bus.womenSeatsAvailable ?? 0}/12
-                </p>
-                <p className="text-muted">
-                  Traffic:{" "}
-                  <span className="font-semibold">
-                    {bus.trafficAhead ?? "clear"}
-                    {(bus.delayMins ?? 0) > 0 ? ` (+${bus.delayMins}m)` : ""}
-                  </span>
-                </p>
-                <p className="text-ok">
-                  Next: {bus.nextStopName} ({bus.etaMinutes} min)
-                </p>
-                {bus.isHybridFallback && (
-                  <p className="font-semibold text-warn">
-                    Hybrid Fallback Active
-                  </p>
-                )}
-              </div>
-            </Popup>
-          </Marker>
+            bus={bus}
+            route={routes.find((r) => r.id === bus.routeId)}
+            selected={bus.id === selectedBusId}
+            dimmed={isDimmed(bus.routeId)}
+            onSelect={onSelectBus}
+          />
         ))}
       </MapContainer>
-
-      <div className="pointer-events-none absolute bottom-3 left-3 z-[450] flex max-w-[calc(100%-24px)] flex-wrap gap-2 rounded-xl border border-line bg-panel px-2.5 py-1.5 text-[10px] font-medium text-ink">
-        <span className="inline-flex items-center gap-1">
-          <span className="h-2 w-2 rounded-full bg-emerald-400" />
-          Clear / KE Grid
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <span className="h-2 w-2 rounded-full bg-amber-400" />
-          Mod +5m / Solar
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <span className="h-2 w-2 rounded-full bg-rose-500" />
-          Gridlock +12m / Offline
-        </span>
-      </div>
     </div>
   );
 }

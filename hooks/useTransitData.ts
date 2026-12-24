@@ -13,7 +13,7 @@ import {
 import { useAuth } from "@/context/AuthContext";
 import { db } from "@/lib/firebase";
 import { sortRoutes } from "@/lib/lines";
-import { seedIfEmpty } from "@/lib/seedData";
+import { SEED_ROUTES, seedIfEmpty } from "@/lib/seedData";
 import type {
   BusTelemetry,
   ChargingDepot,
@@ -73,9 +73,34 @@ export function useBuses(): CollectionState<BusTelemetry> {
   return { data, loading, error: error ?? seedError };
 }
 
+/**
+ * Lines and stops are published reference data, so a line the database does not
+ * have yet still shows. Stored fields win, except colours and interchanges.
+ */
+function withKnownLines(rows: TransitRoute[]): TransitRoute[] {
+  const known = SEED_ROUTES.map((seed): TransitRoute => {
+    const stored = rows.find((r) => r.id === seed.id);
+    if (!stored) return seed;
+    return {
+      ...seed,
+      ...stored,
+      colorHex: seed.colorHex,
+      lineColor: seed.lineColor,
+      badgeBg: seed.badgeBg,
+      stops: stored.stops.map((stop) => ({
+        ...stop,
+        interchangeWith: seed.stops.find((s) => s.id === stop.id)
+          ?.interchangeWith,
+      })),
+    };
+  });
+  const others = rows.filter((r) => !SEED_ROUTES.some((s) => s.id === r.id));
+  return sortRoutes([...known, ...others]);
+}
+
 export function useRoutes(): CollectionState<TransitRoute> {
   const { firebaseUser } = useAuth();
-  const [data, setData] = useState<TransitRoute[]>([]);
+  const [data, setData] = useState<TransitRoute[]>(SEED_ROUTES);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [seedError, setSeedError] = useState<string | null>(null);
@@ -95,7 +120,7 @@ export function useRoutes(): CollectionState<TransitRoute> {
       collection(db, "routes"),
       (snapshot) => {
         if (!active) return;
-        const rows = sortRoutes(
+        const rows = withKnownLines(
           snapshot.docs.map((d) => d.data() as TransitRoute)
         );
         setData(rows);

@@ -976,7 +976,14 @@ export async function seedIfEmpty(): Promise<void> {
         await resetDemoFirestore();
       }
     } catch (err) {
-      seedFailure = err instanceof Error ? err : new Error("Seed error");
+      const denied = (err as { code?: string }).code === "permission-denied";
+      seedFailure = new Error(
+        denied
+          ? "Red Line and Green Line buses are not in the database yet. Publish the updated firestore.rules, then use Reset demo data on the Depot screen."
+          : err instanceof Error
+            ? err.message
+            : "Seed error"
+      );
       throw seedFailure;
     } finally {
       seedInFlight = null;

@@ -1,19 +1,17 @@
 import React, { Suspense } from "react";
 import type { Metadata } from "next";
-import { Barlow, Barlow_Semi_Condensed, Noto_Nastaliq_Urdu } from "next/font/google";
+import { JetBrains_Mono, Noto_Nastaliq_Urdu, Space_Grotesk } from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from "@/context/AuthContext";
 import JudgeRoleSwitcher from "@/components/ui/JudgeRoleSwitcher";
 
-const barlow = Barlow({
-  variable: "--font-barlow",
-  weight: ["400", "500", "600", "700"],
+const spaceGrotesk = Space_Grotesk({
+  variable: "--font-space-grotesk",
   subsets: ["latin"],
 });
 
-const barlowCondensed = Barlow_Semi_Condensed({
-  variable: "--font-barlow-condensed",
-  weight: ["600", "700"],
+const jetbrainsMono = JetBrains_Mono({
+  variable: "--font-jetbrains-mono",
   subsets: ["latin"],
 });
 
@@ -26,7 +24,7 @@ const urdu = Noto_Nastaliq_Urdu({
 export const metadata: Metadata = {
   title: "Karachi BRT | Peoples Bus EV live tracker",
   description:
-    "Live Peoples Bus EV-1 and EV-3 tracking, fares, Breeze Card ticketing, depot power status and a Roman Urdu commute assistant for Karachi.",
+    "Plan trips across Karachi's EV-1, EV-3, Red Line and Green Line buses, with live tracking, fares, Breeze Card ticketing, depot power status and a Roman Urdu commute assistant for Karachi.",
 };
 
 export default function RootLayout({
@@ -37,7 +35,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${barlow.variable} ${barlowCondensed.variable} ${urdu.variable} overflow-x-hidden antialiased`}
+      className={`${spaceGrotesk.variable} ${jetbrainsMono.variable} ${urdu.variable} overflow-x-hidden antialiased`}
     >
       <body className="flex min-h-[100dvh] w-full flex-col overflow-x-hidden bg-paper font-sans text-ink">
         <AuthProvider>

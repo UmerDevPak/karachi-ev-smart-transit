@@ -35,15 +35,15 @@ export default function JudgeRoleSwitcher() {
   const live = hydrated && Boolean(firebaseUser);
 
   return (
-    <header className="sticky top-0 z-[1100] bg-brand text-white">
+    <header className="sticky top-0 z-[1100] border-b border-line bg-paper text-ink">
       <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-x-4 px-3 sm:px-6">
         <Link href="/" className="flex min-h-[52px] items-center gap-2.5">
           <span className="font-display text-xl font-bold leading-none">
             Karachi BRT
           </span>
-          <span className="flex items-center gap-1.5 text-xs font-medium text-white/85">
+          <span className="flex items-center gap-1.5 text-xs font-medium text-muted">
             <span
-              className={`h-2 w-2 rounded-full ${live ? "bg-white" : "bg-white/35"}`}
+              className={`h-2 w-2 rounded-full ${live ? "bg-ok" : "bg-muted"}`}
             />
             {live ? "Live" : "Connecting"}
           </span>
@@ -62,10 +62,10 @@ export default function JudgeRoleSwitcher() {
                   void syncUserRole(item.role);
                   if (!active) router.push(item.href);
                 }}
-                className={`flex min-h-[48px] flex-1 items-center justify-center gap-1.5 border-b-4 px-3 text-sm font-semibold transition-colors sm:flex-none sm:px-4 ${
+                className={`flex min-h-[48px] flex-1 items-center justify-center gap-1.5 border-b-2 px-3 text-sm font-semibold transition-colors sm:flex-none sm:px-4 ${
                   active
-                    ? "border-white text-white"
-                    : "border-transparent text-white/75 hover:text-white"
+                    ? "border-brand text-ink"
+                    : "border-transparent text-muted hover:text-ink"
                 }`}
               >
                 <Icon className="h-4 w-4" aria-hidden="true" />

@@ -1,27 +1,68 @@
 import { GoogleGenAI } from "@google/genai";
 import { KARACHI_BRT_CORRIDORS } from "@/lib/brtConstructionData";
+import { getLine } from "@/lib/lines";
 import type {
   BusTelemetry,
   ChargingDepot,
   CommuterPerksContext,
   CopilotChatRequest,
+  JourneyPlan,
   TransitRoute,
+  UserLocation,
 } from "@/types/transit";
 
 const MODEL_ID = "gemini-4-hydrogen" as const;
 const DEFAULT_GCP_PROJECT = "codestorm-brt-khi-26";
 const DEFAULT_GCP_LOCATION = "global";
 
+function compactJourney(journey: JourneyPlan) {
+  return {
+    from: journey.origin.label,
+    to: journey.destinationName,
+    walkToFirstStop: {
+      stop: journey.walkToStop.boardingStop.name,
+      meters: journey.walkToStop.distanceMeters,
+      mins: journey.walkToStop.walkMins,
+    },
+    buses: journey.legs.map((leg) => ({
+      board: leg.routeId,
+      line: leg.lineName,
+      headsign: leg.headsign,
+      getOnAt: leg.boardStop.name,
+      getOffAt: leg.dropStop.name,
+      stopsToRide: leg.stopsToRide,
+      waitMins: leg.waitMins,
+      waitIs: leg.etaSource,
+      rideMins: leg.rideMins,
+      trialCorridor: leg.isTrialCorridor,
+    })),
+    transfer: journey.transfer
+      ? {
+          instruction: journey.transfer.instruction,
+          walkMeters: journey.transfer.walkMeters,
+          longWalkOrRickshaw: journey.transfer.isLongLink,
+        }
+      : null,
+    totalMins: journey.totalMins,
+    farePkr: journey.combinedFarePkr,
+    savedByUnifiedPassPkr: journey.transferSavingsPkr,
+  };
+}
+
 function buildSystemInstruction(
   buses: BusTelemetry[],
   routes: TransitRoute[],
   chargingDepots: ChargingDepot[],
-  commuterPerks?: CommuterPerksContext
+  commuterPerks?: CommuterPerksContext,
+  userLocation?: UserLocation | null,
+  journey?: JourneyPlan | null
 ): string {
   const compactContext = {
     routes: routes.map((r) => ({
       id: r.id,
       name: r.name,
+      boardColor: getLine(r.id).lineName,
+      serviceStatus: getLine(r.id).serviceStatus,
       origin: r.origin,
       destination: r.destination,
       totalDistanceKm: r.totalDistanceKm,
@@ -31,7 +72,7 @@ function buildSystemInstruction(
       stops: r.stops.map((s) => ({
         name: s.name,
         kmFromOrigin: s.kmFromOrigin,
-        isBreezeTransfer: Boolean(s.isBreezeTransfer),
+        changeHereFor: s.interchangeWith ?? [],
       })),
     })),
     buses: buses.map((b) => ({
@@ -70,13 +111,21 @@ function buildSystemInstruction(
       fareCapUnlocked: false,
     },
     brtConstructionDec2026: KARACHI_BRT_CORRIDORS,
+    userLocation: userLocation
+      ? { near: userLocation.label, source: userLocation.source }
+      : null,
+    journeyPlan: journey ? compactJourney(journey) : null,
   };
 
   return [
     "You are the Karachi Peoples Bus Service EV Copilot for CodeStorm BRT Karachi.",
     "Answer commuter and operations questions concisely and accurately in Roman Urdu or English, matching the language of the user's query.",
     "Domain facts you must respect:",
-    "- Primary demo routes: EV-1 (Malir Cantt - Dolmen Mall Clifton) and EV-3 (Malir Cantt Check Post 5 - Numaish).",
+    "- Lines: EV-1 emerald board (Malir Cantt - Dolmen Mall Clifton), EV-3 violet board (Malir Cantt Check Post 5 - Numaish), RED-1 Red Line red board (Malir Halt - Numaish, a trial corridor still under construction), GRN-1 Green Line cyan board (Surjani - Numaish).",
+    "- journeyPlan is worked out by the app's trip planner. When it is present and the user asks how to travel, follow it exactly: where they are, the stop to walk to and how far, the board colour and headsign to catch, where to get off, the transfer instruction, the next board to catch, total minutes and fare. Never invent another route, stop or arrival time.",
+    "- If waitIs is timetable, say the time is an estimate. If trialCorridor is true, warn that Red Line service is a trial. If longWalkOrRickshaw is true, say the lines do not meet and suggest a rickshaw for that part.",
+    "- If the user asks for directions and journeyPlan is null, ask where they are starting from or suggest tapping Use my location.",
+    "- Concessions: students pay 50%, riders with a disability travel free, both checked by the conductor.",
     "- Official SMTA EV Fares: Rs. 80 for trips <= 15 km, and Rs. 120 for trips > 15 km.",
     "- Payment methods: Cash, QR_Wallet, and Breeze_Card_Tap (Green Line Breeze Card bridge, especially at Numaish transfer).",
     "- Bus capacity is 60 (40 seated + 20 standing, including 12 reserved women seats). Crowd status: <40 seats_available, 40-57 standing, >=58 full.",
@@ -122,7 +171,9 @@ export async function POST(request: Request) {
       buses,
       routes,
       chargingDepots,
-      body.commuterPerks
+      body.commuterPerks,
+      body.userLocation,
+      body.journey
     );
     const useVertexAi = process.env.GOOGLE_GENAI_USE_VERTEXAI === "true";
     const apiKey = process.env.GEMINI_API_KEY?.trim();

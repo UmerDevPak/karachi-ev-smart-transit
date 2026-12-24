@@ -1,6 +1,10 @@
 "use client";
 
+import PassCheck from "@/components/conductor/PassCheck";
+import LedBoard from "@/components/ui/LedBoard";
 import PageHeader from "@/components/ui/PageHeader";
+import { busHeadsign } from "@/lib/lines";
+import { applyConcession } from "@/lib/routePlanner";
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import {
@@ -35,6 +39,7 @@ import {
   WEEKLY_FARE_CAP_RIDES,
   type CrowdStatus,
   type FareAmountPKR,
+  type PassengerCategory,
   type PaymentMethod,
 } from "@/types/transit";
 
@@ -56,7 +61,7 @@ const CROWD_OPTIONS: readonly {
   {
     status: "full",
     label: "Full (58+)",
-    activeClass: "border-bad bg-bad text-ink",
+    activeClass: "border-bad bg-bad text-on-accent",
   },
 ];
 
@@ -98,6 +103,7 @@ export default function ConductorPosPage() {
   const [quickFareOverride, setQuickFareOverride] =
     useState<FareAmountPKR | null>(null);
   const [breezeCardId, setBreezeCardId] = useState<string>("BRZ-KHI-2026");
+  const [category, setCategory] = useState<PassengerCategory>("regular");
   const [isOffPeak, setIsOffPeak] = useState<boolean>(true);
   const [enableSafarGuard, setEnableSafarGuard] = useState<boolean>(true);
   const [boardingPassengerName, setBoardingPassengerName] = useState<string>(
@@ -146,9 +152,7 @@ export default function ConductorPosPage() {
 
   const weeklyRideCount = profile?.weeklyRideCount ?? 8;
   const fareCapUnlocked = weeklyRideCount >= WEEKLY_FARE_CAP_RIDES;
-  const effectiveFareDisplay = fareCapUnlocked
-    ? lockedFarePkr / 2
-    : lockedFarePkr;
+  const { payPkr, subsidyPkr } = applyConcession(lockedFarePkr, category);
 
   const totals = useMemo(() => {
     let totalPkr = 0;
@@ -182,8 +186,10 @@ export default function ConductorPosPage() {
         paymentMethod: method,
         breezeCardId: method === "Breeze_Card_Tap" ? breezeCardId : undefined,
         isOffPeak,
+        passengerCategory: category,
         route: activeRoute,
       });
+      setCategory("regular");
 
       if (
         enableSafarGuard &&
@@ -289,7 +295,7 @@ export default function ConductorPosPage() {
                     setFromStopId("");
                     setToStopId("");
                   }}
-                  className={`min-h-[48px] rounded-xl border px-3 py-2 font-mono text-xs font-bold transition active:scale-[0.97] ${
+                  className={`min-h-[52px] rounded-xl border px-3 py-2 font-mono text-xs font-bold transition active:scale-[0.97] ${
                     activeBus?.id === b.id
                       ? "border-ev3 bg-ev3 text-on-accent"
                       : "border-line bg-paper text-muted hover:text-ink"
@@ -332,20 +338,31 @@ export default function ConductorPosPage() {
         </div>
       )}
 
+      {activeBus && (
+        <LedBoard
+          routeId={activeBus.routeId}
+          headsign={busHeadsign(activeBus, activeRoute)}
+          trailing={`${activeBus.passengerCount}/${activeBus.capacity}`}
+          size="lg"
+          className="w-full"
+        />
+      )}
+
       <div className="grid gap-6 lg:grid-cols-12">
         <section className="space-y-5 lg:col-span-7">
+          {activeBus && <PassCheck bus={activeBus} tickets={tickets} />}
           <div className="rounded-lg border border-line bg-panel p-4 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-sm font-bold text-ink">
-                1. Fare ({activeRoute?.code ?? "EV-1"})
+              <h2 className="text-xl font-bold text-ink">
+                Sell a ticket ({activeRoute?.code ?? "EV-1"})
               </h2>
               <div className="flex items-center gap-2">
                 <span className="tabular-nums rounded-xl bg-ok/15 px-3 py-1 font-mono text-sm font-extrabold text-ok">
-                  Rs. {effectiveFareDisplay} ({distanceKm} km)
+                  Rs. {payPkr} ({distanceKm} km)
                 </span>
-                {fareCapUnlocked && (
-                  <span className="rounded-lg bg-ev3/15 px-2 py-1 font-mono text-[11px] font-bold text-ev3">
-                    50% LOYALTY
+                {subsidyPkr > 0 && (
+                  <span className="text-xs text-muted">
+                    Rs. {subsidyPkr} subsidy
                   </span>
                 )}
               </div>
@@ -360,7 +377,7 @@ export default function ConductorPosPage() {
                     setQuickFareOverride(null);
                     setFromStopId(e.target.value);
                   }}
-                  className="mt-1 min-h-[48px] w-full rounded-xl border border-line bg-paper px-3 py-2.5 text-sm text-ink focus:border-ev3 focus:outline-none"
+                  className="mt-1 min-h-[52px] w-full rounded-xl border border-line bg-paper px-3 py-2.5 text-sm text-ink focus:border-ev3 focus:outline-none"
                 >
                   {stops.map((s) => (
                     <option key={s.id} value={s.id}>
@@ -378,7 +395,7 @@ export default function ConductorPosPage() {
                     setQuickFareOverride(null);
                     setToStopId(e.target.value);
                   }}
-                  className="mt-1 min-h-[48px] w-full rounded-xl border border-line bg-paper px-3 py-2.5 text-sm text-ink focus:border-ev3 focus:outline-none"
+                  className="mt-1 min-h-[52px] w-full rounded-xl border border-line bg-paper px-3 py-2.5 text-sm text-ink focus:border-ev3 focus:outline-none"
                 >
                   {stops.map((s) => (
                     <option key={s.id} value={s.id}>
@@ -389,11 +406,39 @@ export default function ConductorPosPage() {
               </label>
             </div>
 
+            <div
+              role="group"
+              aria-label="Fare type"
+              className="mt-3 grid grid-cols-3 gap-2.5"
+            >
+              {(
+                [
+                  ["regular", "Regular"],
+                  ["student", "Student 50%"],
+                  ["disabled", "Disability free"],
+                ] as const
+              ).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={category === value}
+                  onClick={() => setCategory(value)}
+                  className={`min-h-[52px] rounded-xl border px-2 py-2.5 text-xs font-bold transition active:scale-[0.98] ${
+                    category === value
+                      ? "border-ink bg-inset text-ink"
+                      : "border-line bg-paper text-muted"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
             <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               <button
                 type="button"
                 onClick={() => setQuickFareOverride(80)}
-                className={`min-h-[48px] rounded-xl border px-3 py-2.5 text-xs font-bold transition active:scale-[0.98] ${
+                className={`min-h-[52px] rounded-xl border px-3 py-2.5 text-xs font-bold transition active:scale-[0.98] ${
                   lockedFarePkr === 80
                     ? "border-ok bg-ok/15 text-ok"
                     : "border-line bg-paper text-muted"
@@ -404,7 +449,7 @@ export default function ConductorPosPage() {
               <button
                 type="button"
                 onClick={() => setQuickFareOverride(120)}
-                className={`min-h-[48px] rounded-xl border px-3 py-2.5 text-xs font-bold transition active:scale-[0.98] ${
+                className={`min-h-[52px] rounded-xl border px-3 py-2.5 text-xs font-bold transition active:scale-[0.98] ${
                   lockedFarePkr === 120
                     ? "border-ok bg-ok/15 text-ok"
                     : "border-line bg-paper text-muted"
@@ -421,14 +466,14 @@ export default function ConductorPosPage() {
                   type="text"
                   value={breezeCardId}
                   onChange={(e) => setBreezeCardId(e.target.value)}
-                  className="mt-1 min-h-[44px] w-full rounded-xl border border-line bg-paper px-3 py-2 font-mono text-xs text-ink focus:border-ev3 focus:outline-none"
+                  className="mt-1 min-h-[52px] w-full rounded-xl border border-line bg-paper px-3 py-2 font-mono text-xs text-ink focus:border-ev3 focus:outline-none"
                 />
               </label>
 
               <button
                 type="button"
                 onClick={() => setIsOffPeak((prev) => !prev)}
-                className={`min-h-[44px] rounded-xl border px-3.5 py-2 text-xs font-semibold transition ${
+                className={`min-h-[52px] rounded-xl border px-3.5 py-2 text-xs font-semibold transition ${
                   isOffPeak
                     ? "border-ok/50 bg-ok/10 text-ok"
                     : "border-line bg-paper text-muted"
@@ -451,13 +496,13 @@ export default function ConductorPosPage() {
                   aria-label="Safar-Guard Boarding Passenger Name"
                   value={boardingPassengerName}
                   onChange={(e) => setBoardingPassengerName(e.target.value)}
-                  className="min-h-[44px] w-full rounded-lg border border-line bg-paper px-2.5 py-1.5 text-xs text-ink focus:border-ev3 focus:outline-none sm:max-w-[200px]"
+                  className="min-h-[52px] w-full rounded-lg border border-line bg-paper px-2.5 py-1.5 text-xs text-ink focus:border-ev3 focus:outline-none sm:max-w-[200px]"
                 />
               </div>
               <button
                 type="button"
                 onClick={() => setEnableSafarGuard((prev) => !prev)}
-                className={`min-h-[44px] shrink-0 rounded-lg border px-3 py-1.5 text-[11px] font-bold transition ${
+                className={`min-h-[52px] shrink-0 rounded-lg border px-3 py-1.5 text-[11px] font-bold transition ${
                   enableSafarGuard
                     ? "border-ev3 bg-ev3 text-on-accent"
                     : "border-line bg-paper text-muted"
@@ -501,12 +546,12 @@ export default function ConductorPosPage() {
           <div className="rounded-lg border border-line bg-panel p-4 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="flex items-center gap-2 text-sm font-bold text-ink">
+                <h2 className="flex items-center gap-2 text-xl font-bold text-ink">
                   <Users
                     className="h-4 w-4 text-warn"
                     aria-hidden="true"
                   />
-                  2. Passengers on board (
+                  Passengers on board (
                   {activeBus?.fleetNumber ?? "Bus"})
                 </h2>
                 <p className="mt-1 tabular-nums text-xs text-muted">
@@ -521,7 +566,7 @@ export default function ConductorPosPage() {
                     BUS_SEATED_CAPACITY - (activeBus?.passengerCount ?? 0)
                   )}{" "}
                   seats left) • Women Seats:{" "}
-                  <strong className="text-pink-300">
+                  <strong className="text-ink">
                     {activeBus?.womenSeatsAvailable ?? 0}/{BUS_WOMEN_SEATS_MAX}
                   </strong>
                 </p>
@@ -533,7 +578,7 @@ export default function ConductorPosPage() {
                   exiting || !activeBus || (activeBus.passengerCount ?? 0) <= 0
                 }
                 onClick={handlePassengerExit}
-                className="inline-flex min-h-[48px] w-full items-center justify-center gap-1.5 rounded-xl border border-bad/40 bg-bad/10 px-3.5 py-2 text-xs font-bold text-bad transition hover:bg-bad/15 active:scale-[0.97] disabled:opacity-40 sm:w-auto"
+                className="inline-flex min-h-[52px] w-full items-center justify-center gap-1.5 rounded-xl border border-bad/40 bg-bad/10 px-3.5 py-2 text-xs font-bold text-bad transition hover:bg-bad/15 active:scale-[0.97] disabled:opacity-40 sm:w-auto"
               >
                 <UserMinus className="h-4 w-4" aria-hidden="true" />
                 <span>{exiting ? "Updating..." : "-1 Passenger Exit"}</span>
@@ -576,8 +621,8 @@ export default function ConductorPosPage() {
             </div>
             <p className="mt-1 text-[11px] text-muted">
               {fareCapUnlocked
-                ? "50% Student/Regular Loyalty Discount active for Ride #11+!"
-                : `${WEEKLY_FARE_CAP_RIDES - weeklyRideCount} more rides to unlock 50% Loyalty Discount.`}
+                ? "Weekly cap reached."
+                : `${WEEKLY_FARE_CAP_RIDES - weeklyRideCount} more rides to reach the weekly cap.`}
             </p>
           </div>
 
@@ -641,7 +686,7 @@ export default function ConductorPosPage() {
           )}
 
           <div className="rounded-lg border border-line bg-panel p-4">
-            <h2 className="mb-3 flex items-center gap-2 text-sm font-bold text-ink">
+            <h2 className="mb-3 flex items-center gap-2 text-xl font-bold text-ink">
               <Receipt
                 className="h-4 w-4 text-ok"
                 aria-hidden="true"

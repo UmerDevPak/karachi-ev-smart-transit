@@ -6,10 +6,9 @@ import type { TransitMapProps } from "./TransitMapInner";
 const TransitMapInner = dynamic(() => import("./TransitMapInner"), {
   ssr: false,
   loading: () => (
-    <div className="flex min-h-[360px] h-[56dvh] lg:h-[460px] w-full items-center justify-center rounded-2xl border border-white/10 bg-slate-900 text-sm text-slate-400">
+    <div className="flex min-h-[360px] h-[56dvh] lg:h-[460px] w-full items-center justify-center rounded-xl border border-line bg-panel text-sm text-muted">
       <div className="flex items-center gap-2.5 animate-pulse">
-        <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
-        <span>Loading Karachi EV Transit Map...</span>
+        <span>Loading the map…</span>
       </div>
     </div>
   ),

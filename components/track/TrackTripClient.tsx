@@ -17,7 +17,11 @@ import {
 } from "lucide-react";
 import TransitMapClient from "@/components/map/TransitMapClient";
 import { useBuses, useRoutes, useSharedTrip } from "@/hooks/useTransitData";
-import { markTripPickedUp, updateGuardianReply } from "@/lib/transitActions";
+import {
+  countStopsAway,
+  markTripPickedUp,
+  updateGuardianReply,
+} from "@/lib/transitActions";
 import type { GuardianReply, SharedTripStatus } from "@/types/transit";
 
 function playPickupChime(): void {
@@ -109,10 +113,12 @@ export default function TrackTripClient() {
   const stopsAway = useMemo(() => {
     if (!trip || !bus || !route || route.stops.length === 0) return 2;
     if (trip.status === "arrived" || trip.status === "picked_up") return 0;
-    const total = route.stops.length;
-    const curr = bus.currentStopIndex % total;
-    const dest = trip.destinationStopIndex % total;
-    return dest >= curr ? dest - curr : total - curr + dest;
+    return countStopsAway(
+      bus.currentStopIndex,
+      trip.destinationStopIndex,
+      route.stops.length,
+      bus.direction ?? 1
+    );
   }, [trip, bus, route]);
 
   const etaMins = useMemo(() => {

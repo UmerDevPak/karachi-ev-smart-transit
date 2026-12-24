@@ -62,7 +62,7 @@ export default function HomePage() {
         <button
           type="button"
           onClick={openRider}
-          className="mt-6 min-h-[52px] rounded-md bg-ink px-7 text-base font-semibold text-white hover:bg-ink/90"
+          className="mt-6 min-h-[52px] rounded-md bg-ink px-7 text-base font-semibold text-on-accent hover:bg-ink/90"
         >
           Find my bus
         </button>

@@ -1,20 +1,25 @@
 "use client";
 
+import BatteryGauge from "@/components/driver/BatteryGauge";
+import LedBoard from "@/components/ui/LedBoard";
 import PageHeader from "@/components/ui/PageHeader";
 import React, { useMemo, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import {
+  Accessibility,
   AlertOctagon,
-  BatteryCharging,
   CheckCircle2,
-  Compass,
-  Gauge,
-  Navigation,
   Sun,
   TrafficCone,
   Zap,
 } from "lucide-react";
-import { useBuses, useDepots } from "@/hooks/useTransitData";
+import {
+  useBuses,
+  useDepots,
+  useRoutes,
+  useTickets,
+} from "@/hooks/useTransitData";
+import { busHeadsign } from "@/lib/lines";
 import { findNearestActiveDepots } from "@/lib/haversine";
 import { reserveChargerAndReroute, setBusTraffic } from "@/lib/transitActions";
 import { BUS_WOMEN_SEATS_MAX, type TrafficLevel } from "@/types/transit";
@@ -37,7 +42,7 @@ const TRAFFIC_CONTROLS: readonly {
   {
     level: "heavy_gridlock",
     label: "Heavy Gridlock +12m",
-    activeStyle: "border-bad bg-bad text-ink",
+    activeStyle: "border-bad bg-bad text-on-accent",
   },
 ];
 
@@ -45,6 +50,8 @@ export default function DriverCockpitPage() {
   const shouldReduceMotion = useReducedMotion();
   const { data: buses, loading: busesLoading } = useBuses();
   const { data: depots, loading: depotsLoading } = useDepots();
+  const { data: routes } = useRoutes();
+  const { data: tickets } = useTickets(30);
 
   const [selectedBusId, setSelectedBusId] = useState<string>("EV-1-01");
   const [reservingId, setReservingId] = useState<string | null>(null);
@@ -65,6 +72,31 @@ export default function DriverCockpitPage() {
     if (!activeBus) return [];
     return findNearestActiveDepots(activeBus.lat, activeBus.lng, depots);
   }, [activeBus, depots]);
+
+  // Stops where a rider with a disability pass is waiting or getting off.
+  const rampStops = activeBus
+    ? [
+        ...new Set(
+          tickets
+            .filter((t) => t.passengerCategory === "disabled")
+            .flatMap((t) => {
+              const waitingHere =
+                t.status === "issued" &&
+                t.routeId === activeBus.routeId &&
+                (t.busId === activeBus.id || t.busId === "any");
+              if (waitingHere) return [`${t.originStopName} (boarding)`];
+              const onThisBus =
+                t.status !== "voided" && t.verifiedByBusId === activeBus.id;
+              if (!onThisBus) return [];
+              const leavingAt =
+                t.status === "validated" && t.transferStopName
+                  ? t.transferStopName
+                  : t.destinationStopName;
+              return [`${leavingAt} (getting off)`];
+            })
+        ),
+      ]
+    : [];
 
   const isLowBattery = (activeBus?.batteryPercent ?? 100) < 25;
   const offlineGridDepots = depots.filter((d) => d.powerSource === "Offline");
@@ -114,7 +146,7 @@ export default function DriverCockpitPage() {
   };
 
   return (
-    <main className="theme-night min-h-[100dvh] mx-auto flex w-full flex-col gap-5 px-3.5 py-4 sm:gap-6 sm:px-6 sm:py-6">
+    <main className="min-h-[100dvh] max-w-6xl mx-auto flex w-full flex-col gap-5 px-3.5 py-4 sm:gap-6 sm:px-6 sm:py-6">
       <PageHeader
         title="Driver cab"
         description="Battery, next stop, traffic reports and the nearest working charger."
@@ -129,7 +161,7 @@ export default function DriverCockpitPage() {
                 setSelectedBusId(b.id);
                 setFeedback(null);
               }}
-              className={`min-h-[48px] rounded-xl border px-3 py-2 font-mono text-xs font-bold transition active:scale-[0.97] ${
+              className={`min-h-[48px] rounded-lg border px-2 py-2 font-mono text-xs font-bold transition active:scale-[0.97] ${
                 activeBus?.id === b.id
                   ? "border-ok bg-ok text-on-accent"
                   : b.batteryPercent < 25
@@ -169,7 +201,7 @@ export default function DriverCockpitPage() {
               </p>
             </div>
           </div>
-          <span className="rounded-xl bg-bad px-3 py-1.5 font-mono text-xs font-bold text-ink">
+          <span className="rounded-xl bg-bad px-3 py-1.5 font-mono text-xs font-bold text-on-accent">
             {activeBus.activeStatus.toUpperCase()}
           </span>
         </motion.section>
@@ -205,89 +237,69 @@ export default function DriverCockpitPage() {
       ) : (
         activeBus && (
           <>
-            <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <div className="rounded-lg border border-line bg-panel p-5">
-                <p className="flex items-center gap-1.5 text-xs text-muted">
-                  <BatteryCharging
-                    className="h-4 w-4 text-ok"
-                    aria-hidden="true"
-                  />
-                  State of Charge
-                </p>
-                <p
-                  className={`mt-2 tabular-nums text-4xl font-black ${
-                    isLowBattery ? "text-bad" : "text-ok"
-                  }`}
-                >
-                  {activeBus.batteryPercent}%
-                </p>
-                <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-inset">
-                  <div
-                    className={`h-full transition-all ${
-                      isLowBattery ? "bg-bad" : "bg-ok"
-                    }`}
-                    style={{ width: `${activeBus.batteryPercent}%` }}
-                  />
+            <LedBoard
+              routeId={activeBus.routeId}
+              headsign={busHeadsign(
+                activeBus,
+                routes.find((r) => r.id === activeBus.routeId)
+              )}
+              size="lg"
+              className="w-full"
+            />
+
+            {rampStops.length > 0 && (
+              <section
+                role="status"
+                className="flex items-start gap-3 rounded-xl border-2 border-gps bg-gps/10 p-4"
+              >
+                <Accessibility
+                  className="h-7 w-7 shrink-0 text-gps"
+                  aria-hidden="true"
+                />
+                <div>
+                  <h2 className="text-lg font-bold">Lower the ramp</h2>
+                  <p className="text-sm">{rampStops.join(", ")}</p>
                 </div>
-              </div>
+              </section>
+            )}
 
-              <div className="rounded-lg border border-line bg-panel p-5">
-                <p className="flex items-center gap-1.5 text-xs text-muted">
-                  <Compass
-                    className="h-4 w-4 text-ev3"
-                    aria-hidden="true"
-                  />
-                  Estimated Range
-                </p>
-                <p className="mt-2 tabular-nums text-4xl font-black text-ink">
-                  {activeBus.estimatedRangeKm}{" "}
-                  <span className="text-lg font-medium text-muted">km</span>
-                </p>
-                <p className="mt-2 font-mono text-xs text-muted">
-                  Route {activeBus.routeId} • {activeBus.driverName}
-                </p>
-              </div>
-
-              <div className="rounded-lg border border-line bg-panel p-5">
-                <p className="flex items-center gap-1.5 text-xs text-muted">
-                  <Gauge
-                    className="h-4 w-4 text-warn"
-                    aria-hidden="true"
-                  />
-                  Speed &amp; Exact Load
-                </p>
-                <p className="mt-2 tabular-nums text-4xl font-black text-ink">
-                  {activeBus.speedKmh}{" "}
-                  <span className="text-lg font-medium text-muted">
-                    km/h
-                  </span>
-                </p>
-                <p className="mt-2 tabular-nums text-xs text-muted">
-                  {activeBus.passengerCount}/{activeBus.capacity} onboard •
-                  Women:{" "}
-                  <span className="text-pink-300">
-                    {activeBus.womenSeatsAvailable ?? 0}/{BUS_WOMEN_SEATS_MAX}
-                  </span>
-                </p>
-              </div>
-
-              <div className="rounded-lg border border-line bg-panel p-5">
-                <p className="flex items-center gap-1.5 text-xs text-muted">
-                  <Navigation
-                    className="h-4 w-4 text-ok"
-                    aria-hidden="true"
-                  />
-                  Next Stop &amp; Delay
-                </p>
-                <p className="mt-2 text-xl font-bold text-ink">
-                  {activeBus.nextStopName}
-                </p>
-                <p className="mt-2 font-mono text-xs text-ok">
-                  ETA {activeBus.etaMinutes} min
-                  {(activeBus.delayMins ?? 0) > 0
-                    ? ` (+${activeBus.delayMins}m traffic)`
-                    : " (On Time)"}
-                </p>
+            <section className="grid gap-5 rounded-xl border border-line bg-panel p-5 md:grid-cols-[260px_1fr] md:items-center">
+              <BatteryGauge
+                percent={activeBus.batteryPercent}
+                rangeKm={activeBus.estimatedRangeKm}
+              />
+              <div className="space-y-6">
+                <div>
+                  <p className="text-sm text-muted">Next stop</p>
+                  <p className="text-4xl font-bold leading-tight sm:text-5xl">
+                    {activeBus.nextStopName}
+                  </p>
+                  <p className="mt-1 font-mono text-lg tabular-nums">
+                    {activeBus.etaMinutes} min
+                    {(activeBus.delayMins ?? 0) > 0 && (
+                      <span className="text-warn">
+                        , {activeBus.delayMins} min late
+                      </span>
+                    )}
+                  </p>
+                </div>
+                <dl className="grid grid-cols-3 gap-3 border-t border-line pt-4">
+                  {[
+                    ["km/h", activeBus.speedKmh],
+                    [`of ${activeBus.capacity} on board`, activeBus.passengerCount],
+                    [
+                      `of ${BUS_WOMEN_SEATS_MAX} women’s seats free`,
+                      activeBus.womenSeatsAvailable ?? 0,
+                    ],
+                  ].map(([label, value]) => (
+                    <div key={label} className="flex flex-col-reverse justify-end">
+                      <dt className="text-xs text-muted">{label}</dt>
+                      <dd className="font-mono text-3xl font-bold tabular-nums">
+                        {value}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
               </div>
             </section>
 
@@ -302,8 +314,7 @@ export default function DriverCockpitPage() {
                     Report traffic ahead ({activeBus.fleetNumber})
                   </h2>
                   <p className="text-xs text-muted">
-                    Updates live map warning segments and Commuter ETAs across
-                    Karachi in &lt;1.5s.
+                    Riders see the delay on the map and in their arrival times.
                   </p>
                 </div>
                 <span className="rounded-lg border border-line bg-paper px-2.5 py-1 font-mono text-xs text-ink">
@@ -398,7 +409,7 @@ export default function DriverCockpitPage() {
                           </span>
                         )}
                         {recommended && (
-                          <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-bold text-on-accent">
+                          <span className="rounded-full bg-ink px-2 py-0.5 text-[11px] font-bold text-on-accent">
                             RECOMMENDED
                           </span>
                         )}

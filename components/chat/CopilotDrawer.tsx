@@ -3,12 +3,20 @@
 import React, { useEffect, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Bot, Loader2, MessageSquare, Send, Sparkles, X } from "lucide-react";
+import LedBoard from "@/components/ui/LedBoard";
+import {
+  locationOfStop,
+  planSmartJourney,
+  readTripFromText,
+} from "@/lib/routePlanner";
 import type {
   BusTelemetry,
   ChargingDepot,
   CommuterPerksContext,
   CopilotChatResponse,
+  JourneyPlan,
   TransitRoute,
+  UserLocation,
 } from "@/types/transit";
 
 interface ChatMessage {
@@ -16,13 +24,14 @@ interface ChatMessage {
   role: "user" | "assistant";
   text: string;
   provider?: string;
+  journey?: JourneyPlan;
 }
 
 const QUICK_PROMPTS = [
-  "Karsaz se Clifton EV-1 mein kitni seats aur women seats khali hain?",
-  "University Rd pe EV-3 ka traffic delay aur Red Line BRT kab complete hoga?",
-  "Green Line Phase 2 aur Yellow Line Jam Sadiq Bridge ka latest status kya hai?",
-  "Mera weekly fare cap aur GreenMiles discount kitne rides pe unlock hoga?",
+  "Nazimabad se Clifton kaise jaun?",
+  "KU se Nazimabad jana hai, kaunsi bus pakrun?",
+  "Karsaz se Clifton EV-1 mein women seats khali hain?",
+  "Red Line kab complete hogi?",
 ] as const;
 
 interface CopilotDrawerProps {
@@ -30,6 +39,9 @@ interface CopilotDrawerProps {
   routes: TransitRoute[];
   chargingDepots: ChargingDepot[];
   commuterPerks?: CommuterPerksContext;
+  userLocation?: UserLocation | null;
+  /** The trip on screen, used when the message names no other one. */
+  journey?: JourneyPlan | null;
   externalOpen?: boolean;
   onExternalOpenChange?: (open: boolean) => void;
   hideTriggerButton?: boolean;
@@ -40,6 +52,8 @@ export default function CopilotDrawer({
   routes,
   chargingDepots,
   commuterPerks,
+  userLocation = null,
+  journey = null,
   externalOpen,
   onExternalOpenChange,
   hideTriggerButton = false,
@@ -52,7 +66,7 @@ export default function CopilotDrawer({
     {
       id: "welcome",
       role: "assistant",
-      text: "Assalam-o-Alaikum! Main Karachi EV Transit Copilot hoon. Live passenger count, women seats, traffic delays, GreenMiles 50% fare cap, ya Green/Red/Yellow Line BRT construction status ke baare mein Roman Urdu ya English mein poochein.",
+      text: "Assalam-o-Alaikum! Batayein kahan jana hai, main bus aur transfer bata doonga. Seats, kiraya ya traffic ke baare mein bhi pooch sakte hain.",
     },
   ]);
 
@@ -82,6 +96,22 @@ export default function CopilotDrawer({
     const trimmed = queryText.trim();
     if (!trimmed || sending) return;
 
+    const trip = readTripFromText(trimmed, routes);
+    const start = trip.originName
+      ? locationOfStop(trip.originName, routes)
+      : userLocation;
+    const askedPlan =
+      trip.destinationName && start
+        ? (planSmartJourney({
+            origin: start,
+            destinationName: trip.destinationName,
+            routes,
+            buses,
+          }).plans[0] ?? null)
+        : null;
+    // A named destination with no known start must not fall back to another trip.
+    const activePlan = trip.destinationName ? askedPlan : journey;
+
     const userMsg: ChatMessage = {
       id: `u-${Date.now()}`,
       role: "user",
@@ -101,6 +131,8 @@ export default function CopilotDrawer({
           routes,
           chargingDepots,
           commuterPerks,
+          userLocation: start,
+          journey: activePlan,
         }),
       });
 
@@ -129,6 +161,7 @@ export default function CopilotDrawer({
           role: "assistant",
           text: data.reply ?? "Jawab hasil nahi ho saka.",
           provider: data.provider,
+          journey: askedPlan ?? undefined,
         },
       ]);
     } catch (err) {
@@ -157,7 +190,7 @@ export default function CopilotDrawer({
           className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-ok/40 bg-ok/10 px-4 py-2 text-xs font-semibold text-ok shadow-lg transition hover:bg-ok/15 active:scale-[0.97] sm:text-sm"
         >
           <Sparkles className="h-4 w-4" aria-hidden="true" />
-          <span>AI Commute Copilot</span>
+          <span>Ask the assistant</span>
         </button>
       )}
 
@@ -172,11 +205,11 @@ export default function CopilotDrawer({
             <motion.section
               role="dialog"
               aria-modal="true"
-              aria-label="Karachi EV AI Commute Copilot"
+              aria-label="Trip assistant"
               initial={shouldReduceMotion ? false : { opacity: 0, x: 40 }}
               animate={{ opacity: 1, x: 0 }}
               exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, x: 40 }}
-              transition={{ duration: 0.22, ease: [0.32, 0.72, 0, 1] }}
+              transition={{ type: "spring", stiffness: 380, damping: 36 }}
               className="flex h-[100dvh] max-h-[100dvh] w-full max-w-md flex-col border-l border-line bg-panel shadow-2xl"
             >
               <header className="flex items-center justify-between border-b border-line px-4 py-3.5 sm:px-5">
@@ -186,10 +219,10 @@ export default function CopilotDrawer({
                   </span>
                   <div>
                     <h2 className="text-sm font-bold text-ink">
-                      Roman Urdu &amp; English Copilot
+                      Trip assistant
                     </h2>
                     <p className="text-[11px] text-muted">
-                      Live Telemetry + Dec 2026 BRT Tracker + Perks
+                      Roman Urdu or English
                     </p>
                   </div>
                 </div>
@@ -205,7 +238,7 @@ export default function CopilotDrawer({
 
               <div className="border-b border-line bg-paper px-4 py-3">
                 <p className="mb-2 text-[11px] font-medium text-muted">
-                  Quick Karachi Judge Prompts
+                  Try asking
                 </p>
                 <div className="flex flex-wrap gap-1.5">
                   {QUICK_PROMPTS.map((prompt) => (
@@ -235,17 +268,29 @@ export default function CopilotDrawer({
                     }`}
                   >
                     <div
-                      className={`max-w-[88%] rounded-lg px-3.5 py-2.5 text-xs leading-relaxed ${
+                      className={`max-w-[88%] rounded-lg px-3.5 py-2.5 text-sm leading-relaxed ${
                         msg.role === "user"
                           ? "bg-ok font-medium text-on-accent"
                           : "border border-line bg-inset text-ink"
                       }`}
                     >
                       <p className="whitespace-pre-wrap">{msg.text}</p>
-                      {msg.provider && (
-                        <p className="mt-1 font-mono text-[11px] text-ok">
-                          via {msg.provider}
-                        </p>
+                      {msg.journey && (
+                        <div className="mt-3 space-y-1.5 border-t border-line pt-3">
+                          {msg.journey.legs.map((leg) => (
+                            <LedBoard
+                              key={leg.routeId}
+                              routeId={leg.routeId}
+                              headsign={leg.headsign}
+                              className="w-full"
+                            />
+                          ))}
+                          {msg.journey.transfer && (
+                            <p className="text-warn">
+                              {msg.journey.transfer.instruction}
+                            </p>
+                          )}
+                        </div>
                       )}
                     </div>
                   </div>
@@ -256,7 +301,7 @@ export default function CopilotDrawer({
                       className="h-3.5 w-3.5 animate-spin text-ok"
                       aria-hidden="true"
                     />
-                    <span>Checking live EV-1 / EV-3 &amp; BRT status...</span>
+                    <span>Checking live buses…</span>
                   </div>
                 )}
               </div>
@@ -273,7 +318,7 @@ export default function CopilotDrawer({
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
                   placeholder="Ask in Roman Urdu or English..."
-                  className="min-h-[44px] flex-1 rounded-xl border border-line bg-panel px-3 py-2 text-xs text-ink placeholder:text-muted focus:border-ok focus:outline-none"
+                  className="min-h-[44px] flex-1 rounded-xl border border-line bg-panel px-3 py-2 text-xs text-ink text-base placeholder:text-muted focus:border-ok focus:outline-none"
                 />
                 <button
                   type="submit"

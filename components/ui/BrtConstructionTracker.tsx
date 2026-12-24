@@ -7,10 +7,10 @@ import { KARACHI_BRT_CORRIDORS } from "@/lib/brtConstructionData";
 
 const ACCENT_STYLES = {
   emerald: {
-    border: "border-ok/30",
-    bar: "bg-ok",
-    badge: "bg-ok/10 text-ok border-ok/30",
-    pctText: "text-ok",
+    border: "border-[#06b6d4]/40",
+    bar: "bg-[#06b6d4]",
+    badge: "bg-[#06b6d4]/10 text-[#22d3ee] border-[#06b6d4]/40",
+    pctText: "text-[#22d3ee]",
   },
   rose: {
     border: "border-bad/30",
@@ -36,21 +36,18 @@ export default function BrtConstructionTracker() {
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="flex items-center gap-2 text-sm font-bold text-ink">
+          <h2 className="flex items-center gap-2 text-2xl font-bold text-ink">
             <Construction
               className="h-4 w-4 text-warn"
               aria-hidden="true"
             />
-            Karachi BRT Construction Tracker
+            New lines being built
           </h2>
           <p className="text-xs text-muted">
-            Verified Dec 2026 corridor progress, depot handovers &amp; live
-            diversion advisories
+            How far along each new line is, and where to expect diversions.
           </p>
         </div>
-        <span className="rounded-lg border border-line bg-paper px-2.5 py-1 font-mono text-[11px] font-semibold text-muted">
-          DEC 2026 VERIFIED
-        </span>
+        <span className="text-xs text-muted">Updated December 2026</span>
       </div>
 
       <div className="space-y-3">

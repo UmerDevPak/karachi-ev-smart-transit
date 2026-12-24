@@ -1,6 +1,9 @@
 "use client";
 
+import TransitMapClient from "@/components/map/TransitMapClient";
+import LedBoard from "@/components/ui/LedBoard";
 import PageHeader from "@/components/ui/PageHeader";
+import { busHeadsign } from "@/lib/lines";
 import React, { useEffect, useRef, useState } from "react";
 import {
   BatteryWarning,
@@ -14,7 +17,12 @@ import {
   TrafficCone,
   Zap,
 } from "lucide-react";
-import { useBuses, useDepots, useRoutes } from "@/hooks/useTransitData";
+import {
+  useBuses,
+  useDepots,
+  useRoutes,
+  useTickets,
+} from "@/hooks/useTransitData";
 import { resetDemoFirestore } from "@/lib/seedData";
 import {
   setBusBattery,
@@ -49,7 +57,7 @@ const TRAFFIC_OPTIONS: readonly {
   {
     level: "heavy_gridlock",
     label: "Gridlock +12m",
-    activeStyle: "border-bad bg-bad text-ink",
+    activeStyle: "border-bad bg-bad text-on-accent",
   },
 ];
 
@@ -57,6 +65,8 @@ export default function DepotAdminSimulatorPage() {
   const { data: buses, loading: busesLoading } = useBuses();
   const { data: routes } = useRoutes();
   const { data: depots, loading: depotsLoading } = useDepots();
+
+  const { data: tickets } = useTickets(100);
 
   const [simRunning, setSimRunning] = useState(false);
   const [resetting, setResetting] = useState(false);
@@ -68,14 +78,31 @@ export default function DepotAdminSimulatorPage() {
 
   const busesRef = useRef(buses);
   const routesRef = useRef(routes);
-  busesRef.current = buses;
-  routesRef.current = routes;
+
+  useEffect(() => {
+    busesRef.current = buses;
+    routesRef.current = routes;
+  }, [buses, routes]);
 
   useEffect(() => {
     if (!simRunning) return;
     // AGENTS.md Blaze throttle guardrail: >= 1500ms automated GPS write loop.
+    let stepping = false;
     const timer = window.setInterval(() => {
-      void stepBusesAlongRoutes(busesRef.current, routesRef.current);
+      // Never start a step before the last one is saved.
+      if (stepping) return;
+      stepping = true;
+      stepBusesAlongRoutes(busesRef.current, routesRef.current)
+        .catch((err: unknown) => {
+          setSimRunning(false);
+          setStatusMsg({
+            type: "err",
+            text: `Buses stopped moving. ${err instanceof Error ? err.message : "Try again."}`,
+          });
+        })
+        .finally(() => {
+          stepping = false;
+        });
     }, 1500);
     return () => window.clearInterval(timer);
   }, [simRunning]);
@@ -88,7 +115,7 @@ export default function DepotAdminSimulatorPage() {
       await resetDemoFirestore();
       setStatusMsg({
         type: "ok",
-        text: "Demo Firestore restored to pristine Karachi EV-1/EV-3 & Mehran Depot state.",
+        text: "Demo Firestore restored. All four lines are loaded.",
       });
     } catch (err) {
       setStatusMsg({
@@ -182,8 +209,16 @@ export default function DepotAdminSimulatorPage() {
     }
   };
 
+  const ledger = { collected: 0, student: 0, disabled: 0 };
+  for (const t of tickets) {
+    if (t.status === "voided") continue;
+    ledger.collected += t.farePkr;
+    if (t.passengerCategory === "student") ledger.student += t.subsidyPkr ?? 0;
+    if (t.passengerCategory === "disabled") ledger.disabled += t.subsidyPkr ?? 0;
+  }
+
   return (
-    <main className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-3.5 py-4 sm:gap-6 sm:px-6 sm:py-6">
+    <main className="mx-auto flex w-full max-w-7xl flex-col gap-5 px-3.5 py-4 sm:gap-6 sm:px-6 sm:py-6">
       <PageHeader
         title="Depot control"
         description="Switch depot power, move the fleet and set up demo situations."
@@ -198,8 +233,8 @@ export default function DepotAdminSimulatorPage() {
                 setStatusMsg({
                   type: "ok",
                   text: next
-                    ? "1500ms automated GPS movement loop started."
-                    : "GPS movement loop paused.",
+                    ? "Buses are moving. Positions update every 1.5 seconds."
+                    : "Buses paused.",
                 });
                 return next;
               });
@@ -213,7 +248,7 @@ export default function DepotAdminSimulatorPage() {
             {simRunning ? (
               <>
                 <Pause className="h-4 w-4" aria-hidden="true" />
-                <span>Pause 1500ms GPS Loop</span>
+                <span>Pause buses</span>
               </>
             ) : (
               <>
@@ -256,8 +291,47 @@ export default function DepotAdminSimulatorPage() {
         </div>
       )}
 
+      <div className="grid gap-5 lg:grid-cols-[1fr_340px]">
+        <TransitMapClient
+          buses={buses}
+          routes={routes}
+          chargingDepots={depots}
+          zoom={11}
+          className="h-[44dvh] min-h-[300px] w-full overflow-hidden rounded-xl border border-line bg-inset lg:h-[440px]"
+        />
+        <section
+          aria-labelledby="ledger"
+          className="rounded-xl border border-line bg-panel p-5"
+        >
+          <h2 id="ledger" className="text-xl font-bold">
+            Subsidy ledger
+          </h2>
+          <p className="text-sm text-muted">
+            Last {tickets.length} {tickets.length === 1 ? "ticket" : "tickets"}
+          </p>
+          <dl className="mt-4 divide-y divide-line text-sm">
+            {[
+              ["Collected from riders", ledger.collected],
+              ["Student 50% discount", ledger.student],
+              ["Disability free travel", ledger.disabled],
+              ["Subsidy to claim", ledger.student + ledger.disabled],
+            ].map(([label, value]) => (
+              <div
+                key={label}
+                className="flex items-baseline justify-between gap-3 py-3 last:font-bold"
+              >
+                <dt>{label}</dt>
+                <dd className="font-mono text-xl font-bold tabular-nums">
+                  Rs. {value}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      </div>
+
       <section className="space-y-3">
-        <h2 className="flex items-center gap-2 text-sm font-bold text-ink">
+        <h2 className="flex items-center gap-2 text-xl font-bold text-ink">
           <Zap className="h-4 w-4 text-warn" aria-hidden="true" />
           Depot power
         </h2>
@@ -306,7 +380,7 @@ export default function DepotAdminSimulatorPage() {
                           ? "border-ok bg-ok text-on-accent"
                           : source === "Solar_Backup"
                             ? "border-warn bg-warn text-on-accent"
-                            : "border-bad bg-bad text-ink";
+                            : "border-bad bg-bad text-on-accent";
 
                       return (
                         <button
@@ -347,7 +421,7 @@ export default function DepotAdminSimulatorPage() {
       </section>
 
       <section className="space-y-3">
-        <h2 className="flex items-center gap-2 text-sm font-bold text-ink">
+        <h2 className="flex items-center gap-2 text-xl font-bold text-ink">
           <Bus className="h-4 w-4 text-ok" aria-hidden="true" />
           Fleet
         </h2>
@@ -374,9 +448,14 @@ export default function DepotAdminSimulatorPage() {
                           <span className="font-mono text-base font-bold text-ink">
                             {bus.fleetNumber}
                           </span>
-                          <span className="rounded-md bg-inset px-2 py-0.5 font-mono text-xs text-ink">
-                            {bus.routeId}
-                          </span>
+                          <LedBoard
+                            routeId={bus.routeId}
+                            headsign={busHeadsign(
+                              bus,
+                              routes.find((r) => r.id === bus.routeId)
+                            )}
+                            size="sm"
+                          />
                           <span className="rounded-md bg-paper px-2 py-0.5 font-mono text-[11px] text-muted">
                             {bus.passengerCount}/{bus.capacity} pax
                           </span>
@@ -402,8 +481,7 @@ export default function DepotAdminSimulatorPage() {
                     </div>
 
                     <label className="mt-4 block text-xs text-muted">
-                      Drag Battery % (drops &lt;25% trigger Driver emergency
-                      alert)
+                      Battery. Below 25% the driver gets a low-battery alert.
                       <input
                         type="range"
                         min={5}
@@ -425,7 +503,7 @@ export default function DepotAdminSimulatorPage() {
                           className="h-3.5 w-3.5 text-warn"
                           aria-hidden="true"
                         />
-                        Traffic Ahead Simulator
+                        Traffic ahead
                       </p>
                       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                         {TRAFFIC_OPTIONS.map((opt) => {
