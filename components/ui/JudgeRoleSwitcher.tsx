@@ -62,13 +62,13 @@ export default function JudgeRoleSwitcher() {
                   void syncUserRole(item.role);
                   if (!active) router.push(item.href);
                 }}
-                className={`flex min-h-[48px] flex-1 items-center justify-center gap-1.5 border-b-2 px-1 text-sm font-semibold transition-colors sm:flex-none sm:px-4 ${
+                className={`flex min-h-[48px] flex-1 items-center justify-center gap-1 whitespace-nowrap border-b-2 px-1 text-xs font-semibold transition-colors sm:flex-none sm:gap-1.5 sm:px-4 sm:text-sm ${
                   active
                     ? "border-brand text-ink"
                     : "border-transparent text-muted hover:text-ink"
                 }`}
               >
-                <Icon className="h-4 w-4" aria-hidden="true" />
+                <Icon className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" aria-hidden="true" />
                 {item.label}
               </button>
             );

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { motion, useReducedMotion } from "framer-motion";
 import {
@@ -22,6 +22,34 @@ import type {
 } from "@/types/transit";
 
 const ACTIVE_TRIP_STORAGE_KEY = "codestorm_active_safar_trip";
+const ACTIVE_TRIP_EVENT = "codestorm-safar-trip-change";
+
+function subscribeActiveTrip(onChange: () => void): () => void {
+  window.addEventListener(ACTIVE_TRIP_EVENT, onChange);
+  window.addEventListener("storage", onChange);
+  return () => {
+    window.removeEventListener(ACTIVE_TRIP_EVENT, onChange);
+    window.removeEventListener("storage", onChange);
+  };
+}
+
+function readActiveTrip(): string | null {
+  try {
+    return window.localStorage.getItem(ACTIVE_TRIP_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function saveActiveTrip(id: string | null): void {
+  try {
+    if (id) window.localStorage.setItem(ACTIVE_TRIP_STORAGE_KEY, id);
+    else window.localStorage.removeItem(ACTIVE_TRIP_STORAGE_KEY);
+    window.dispatchEvent(new Event(ACTIVE_TRIP_EVENT));
+  } catch {
+    // Ignore storage access errors.
+  }
+}
 
 const GUARDIAN_REPLY_BADGE: Record<
   GuardianReply,
@@ -76,19 +104,14 @@ export default function SafarGuardCard({ buses, routes }: SafarGuardCardProps) {
   );
   const [guardianName, setGuardianName] = useState<string>("Tariq (Father)");
   const [destStopIndex, setDestStopIndex] = useState<number>(7);
-  const [activeTripId, setActiveTripId] = useState<string | null>(null);
+  const activeTripId = useSyncExternalStore(
+    subscribeActiveTrip,
+    readActiveTrip,
+    () => null
+  );
   const [creating, setCreating] = useState<boolean>(false);
   const [copied, setCopied] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-
-  useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem(ACTIVE_TRIP_STORAGE_KEY);
-      if (saved) setActiveTripId(saved);
-    } catch {
-      // Ignore storage access errors.
-    }
-  }, []);
 
   const { trip } = useSharedTrip(activeTripId);
 
@@ -133,12 +156,7 @@ export default function SafarGuardCard({ buses, routes }: SafarGuardCardProps) {
         guardianName,
         destinationStopIndex: safeDestIdx,
       });
-      setActiveTripId(created.id);
-      try {
-        window.localStorage.setItem(ACTIVE_TRIP_STORAGE_KEY, created.id);
-      } catch {
-        // Ignore storage errors.
-      }
+      saveActiveTrip(created.id);
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : "Could not start Safar-Guard trip."

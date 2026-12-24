@@ -350,7 +350,20 @@ export default function ConductorPosPage() {
 
       <div className="grid gap-6 lg:grid-cols-12">
         <section className="space-y-5 lg:col-span-7">
-          {activeBus && <PassCheck bus={activeBus} tickets={tickets} />}
+          {activeBus && (
+            <PassCheck
+              bus={activeBus}
+              tickets={tickets}
+              onSelectRoute={(routeId) => {
+                const match = buses.find((b) => b.routeId === routeId);
+                if (match) {
+                  setSelectedBusId(match.id);
+                  setFromStopId("");
+                  setToStopId("");
+                }
+              }}
+            />
+          )}
           <div className="rounded-lg border border-line bg-panel p-4 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-xl font-bold text-ink">

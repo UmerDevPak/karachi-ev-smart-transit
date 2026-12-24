@@ -8,6 +8,7 @@ import React, {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import {
   createUserWithEmailAndPassword,
@@ -22,6 +23,7 @@ import { auth, db } from "@/lib/firebase";
 import type { UserProfile, UserRole } from "@/types/transit";
 
 const DEMO_ROLE_STORAGE_KEY = "codestorm_brt_demo_role";
+const DEMO_ROLE_EVENT = "codestorm-demo-role-change";
 
 const VALID_ROLES: readonly UserRole[] = [
   "commuter",
@@ -35,6 +37,24 @@ function isValidRole(value: unknown): value is UserRole {
     typeof value === "string" &&
     (VALID_ROLES as readonly string[]).includes(value)
   );
+}
+
+function subscribeDemoRole(onChange: () => void): () => void {
+  window.addEventListener(DEMO_ROLE_EVENT, onChange);
+  window.addEventListener("storage", onChange);
+  return () => {
+    window.removeEventListener(DEMO_ROLE_EVENT, onChange);
+    window.removeEventListener("storage", onChange);
+  };
+}
+
+function readDemoRole(): UserRole | null {
+  try {
+    const saved = window.localStorage.getItem(DEMO_ROLE_STORAGE_KEY);
+    return isValidRole(saved) ? saved : null;
+  } catch {
+    return null;
+  }
 }
 
 interface AuthContextValue {
@@ -63,31 +83,24 @@ const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
-  const [demoRole, setDemoRoleState] = useState<UserRole | null>(null);
+  const demoRole = useSyncExternalStore(
+    subscribeDemoRole,
+    readDemoRole,
+    () => null
+  );
   const [loading, setLoading] = useState<boolean>(true);
   const [authError, setAuthError] = useState<string | null>(null);
   const signedOutManually = useRef<boolean>(false);
   const autoAuthAttempted = useRef<boolean>(false);
 
-  useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem(DEMO_ROLE_STORAGE_KEY);
-      if (isValidRole(saved)) {
-        setDemoRoleState(saved);
-      }
-    } catch {
-      // Ignore storage access errors.
-    }
-  }, []);
-
   const setDemoRole = useCallback((nextRole: UserRole | null) => {
-    setDemoRoleState(nextRole);
     try {
       if (nextRole) {
         window.localStorage.setItem(DEMO_ROLE_STORAGE_KEY, nextRole);
       } else {
         window.localStorage.removeItem(DEMO_ROLE_STORAGE_KEY);
       }
+      window.dispatchEvent(new Event(DEMO_ROLE_EVENT));
     } catch {
       // Ignore storage access errors.
     }

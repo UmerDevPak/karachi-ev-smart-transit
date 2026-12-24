@@ -1,3 +1,4 @@
+import { signInAnonymously } from "firebase/auth";
 import {
   collection,
   doc,
@@ -895,6 +896,13 @@ let seedFailure: Error | null = null;
  * in under 2 seconds for instant judge pitch resets.
  */
 export async function resetDemoFirestore(): Promise<void> {
+  if (!auth.currentUser) {
+    try {
+      await signInAnonymously(auth);
+    } catch {
+      // Best-effort if offline.
+    }
+  }
   const uid = auth.currentUser?.uid ?? "demo-judge";
   const nowIso = new Date().toISOString();
   // Security rules cap the work done per request, so write a few docs at a time.
@@ -946,6 +954,7 @@ export async function resetDemoFirestore(): Promise<void> {
   batch.set(demoTripRef, demoTrip);
 
   await batch.commit();
+  seedFailure = null;
 }
 
 /**
@@ -959,18 +968,52 @@ export async function seedIfEmpty(): Promise<void> {
 
   seedInFlight = (async () => {
     try {
-      const [busesSnap, depotsSnap, routesSnap] = await Promise.all([
-        getDocs(query(collection(db, "buses"), limit(1))),
-        getDocs(query(collection(db, "chargingDepots"), limit(1))),
-        getDocs(collection(db, "routes")),
-      ]);
+      const [busesSnap, depotsSnap, routesSnap, demoTripSnap] =
+        await Promise.all([
+          getDocs(query(collection(db, "buses"), limit(20))),
+          getDocs(query(collection(db, "chargingDepots"), limit(10))),
+          getDocs(collection(db, "routes")),
+          getDoc(doc(db, "sharedTrips", "demo-trip-01")),
+        ]);
 
-      const firstBus = busesSnap.docs[0]?.data() as Partial<BusTelemetry> | undefined;
+      const firstBus = busesSnap.docs[0]?.data() as
+        | Partial<BusTelemetry>
+        | undefined;
+      const missingCoreBuses = ["EV-1-01", "RED-1-01", "GRN-1-01"].some(
+        (id) => !busesSnap.docs.some((d) => d.id === id)
+      );
+      const invalidOrMissingRoute = SEED_ROUTES.some((seedRoute) => {
+        const stored = routesSnap.docs
+          .find((d) => d.id === seedRoute.id)
+          ?.data() as Partial<TransitRoute> | undefined;
+        if (!stored) return true;
+        if (
+          !Array.isArray(stored.polyline) ||
+          stored.polyline.length < 2 ||
+          Array.isArray(stored.polyline[0])
+        ) {
+          return true;
+        }
+        if (
+          !Array.isArray(stored.stops) ||
+          stored.stops.length < 2 ||
+          stored.stops.some(
+            (s) => !Number.isFinite(s?.lat) || !Number.isFinite(s?.lng)
+          )
+        ) {
+          return true;
+        }
+        return false;
+      });
       const needsUpgrade =
         !firstBus ||
+        !Number.isFinite(firstBus.lat) ||
+        !Number.isFinite(firstBus.lng) ||
         typeof firstBus.womenSeatsAvailable !== "number" ||
         typeof firstBus.trafficAhead !== "string" ||
-        SEED_ROUTES.some((r) => !routesSnap.docs.some((d) => d.id === r.id));
+        missingCoreBuses ||
+        invalidOrMissingRoute ||
+        !demoTripSnap.exists();
 
       if (busesSnap.empty || depotsSnap.empty || routesSnap.empty || needsUpgrade) {
         await resetDemoFirestore();

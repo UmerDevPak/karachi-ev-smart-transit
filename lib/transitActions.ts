@@ -1,3 +1,4 @@
+import { signInAnonymously } from "firebase/auth";
 import {
   collection,
   doc,
@@ -31,6 +32,17 @@ import {
   type TransitRoute,
   type UserProfile,
 } from "@/types/transit";
+
+/** Ensures an anonymous guest judge session exists before authenticated writes. */
+async function ensureDemoAuth(): Promise<void> {
+  if (!auth.currentUser) {
+    try {
+      await signInAnonymously(auth);
+    } catch {
+      // Best-effort if offline.
+    }
+  }
+}
 
 /**
  * Maps exact passenger count (max 60: 40 seated + 20 standing) to CrowdStatus:
@@ -273,6 +285,7 @@ export async function createBoardingPass(
   plan: JourneyPlan,
   passengerCategory: PassengerCategory
 ): Promise<TicketRecord> {
+  await ensureDemoAuth();
   const [first, second] = plan.legs;
   const last = second ?? first;
   const { payPkr, subsidyPkr } = applyConcession(
@@ -323,6 +336,7 @@ export async function verifyBoardingPass(
   ticketId: string,
   bus: BusTelemetry
 ): Promise<void> {
+  await ensureDemoAuth();
   const ref = doc(db, "tickets", ticketId);
   const nowIso = new Date().toISOString();
   await runTransaction(db, async (tx) => {
@@ -357,6 +371,7 @@ export interface IssueTicketInput {
 export async function issueTicket(
   input: IssueTicketInput
 ): Promise<TicketRecord> {
+  await ensureDemoAuth();
   const uid = auth.currentUser?.uid ?? "demo-conductor";
   const ticketId = `tkt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
   const passengerCategory = input.passengerCategory ?? "regular";
@@ -441,6 +456,7 @@ export async function issueTicket(
 }
 
 export async function decrementBusPassenger(busId: string): Promise<void> {
+  await ensureDemoAuth();
   const busRef = doc(db, "buses", busId);
   const nowIso = new Date().toISOString();
 
@@ -479,6 +495,7 @@ export async function updateBusCrowdStatus(
   busId: string,
   crowdStatus: CrowdStatus
 ): Promise<void> {
+  await ensureDemoAuth();
   const estimate = CROWD_PASSENGER_ESTIMATE[crowdStatus];
   await updateDoc(doc(db, "buses", busId), {
     crowdStatus,
@@ -492,6 +509,7 @@ export async function setBusTraffic(
   busId: string,
   trafficAhead: TrafficLevel
 ): Promise<void> {
+  await ensureDemoAuth();
   const delayMins = TRAFFIC_DELAY_MINS[trafficAhead];
   const speedKmh =
     trafficAhead === "clear" ? 38 : trafficAhead === "moderate" ? 24 : 11;
@@ -508,6 +526,7 @@ export async function reserveChargerAndReroute(
   busId: string,
   depotId: string
 ): Promise<void> {
+  await ensureDemoAuth();
   const depotRef = doc(db, "chargingDepots", depotId);
   const busRef = doc(db, "buses", busId);
   const nowIso = new Date().toISOString();
@@ -543,6 +562,7 @@ export async function setDepotPowerSource(
   depotId: string,
   powerSource: DepotPowerSource
 ): Promise<void> {
+  await ensureDemoAuth();
   const gridVoltageKv =
     powerSource === "KE_Grid" ? 11.0 : powerSource === "Solar_Backup" ? 10.8 : 0;
   const activeLoadKw =
@@ -560,6 +580,7 @@ export async function setBusBattery(
   busId: string,
   batteryPercent: number
 ): Promise<void> {
+  await ensureDemoAuth();
   const clamped = Math.max(0, Math.min(100, Math.round(batteryPercent)));
   const estimatedRangeKm = Math.round(clamped * 2);
   const activeStatus = clamped < 25 ? "charging_needed" : "on_route";
@@ -576,6 +597,7 @@ export async function toggleHybridFallback(
   busId: string,
   enableFallback: boolean
 ): Promise<void> {
+  await ensureDemoAuth();
   await updateDoc(doc(db, "buses", busId), {
     isHybridFallback: enableFallback,
     activeStatus: enableFallback ? "fallback_dispatched" : "on_route",
@@ -594,6 +616,10 @@ export async function stepBusesAlongRoutes(
   buses: BusTelemetry[],
   routes: TransitRoute[]
 ): Promise<void> {
+  if (!Array.isArray(buses) || !Array.isArray(routes) || buses.length === 0 || routes.length === 0) {
+    return;
+  }
+  await ensureDemoAuth();
   const nowIso = new Date().toISOString();
   const updates: { id: string; data: Partial<BusTelemetry> }[] = [];
   const arrivals: { bus: BusTelemetry; index: number; route: TransitRoute; direction: 1 | -1 }[] = [];
@@ -601,19 +627,25 @@ export async function stepBusesAlongRoutes(
   for (const bus of buses) {
     if (bus.activeStatus === "maintenance") continue;
     const route = routes.find((r) => r.id === bus.routeId);
-    if (!route || route.stops.length < 2) continue;
+    if (!route || !Array.isArray(route.stops) || route.stops.length < 2) continue;
 
     const last = route.stops.length - 1;
-    const at = Math.min(Math.max(bus.currentStopIndex, 0), last);
-    let direction: 1 | -1 = bus.direction ?? 1;
+    const rawAt = Number.isFinite(bus.currentStopIndex)
+      ? Math.trunc(bus.currentStopIndex)
+      : 0;
+    const at = Math.min(Math.max(rawAt, 0), last);
+    let direction: 1 | -1 = bus.direction === -1 ? -1 : 1;
     if (at + direction > last || at + direction < 0) {
       direction = direction === 1 ? -1 : 1;
     }
 
     const from = route.stops[at];
     const to = route.stops[at + direction];
+    if (!from || !to) continue;
+    const busLat = Number.isFinite(bus.lat) ? bus.lat : from.lat;
+    const busLng = Number.isFinite(bus.lng) ? bus.lng : from.lng;
     const gap = getDistanceKm(from.lat, from.lng, to.lat, to.lng);
-    const left = getDistanceKm(bus.lat, bus.lng, to.lat, to.lng);
+    const left = getDistanceKm(busLat, busLng, to.lat, to.lng);
     const share = gap > 0 ? Math.max(0, 1 - left / gap) + STEP_SHARE : 1;
     const arrived = share >= 0.98;
 
@@ -621,19 +653,23 @@ export async function stepBusesAlongRoutes(
     if (arrived && (index === last || index === 0)) {
       direction = index === 0 ? 1 : -1;
     }
-    const next = route.stops[index + direction];
-    const battery = arrived
-      ? Math.max(5, bus.batteryPercent - 1)
-      : bus.batteryPercent;
+    const next = route.stops[index + direction] ?? to;
+    const currentBattery = Number.isFinite(bus.batteryPercent)
+      ? bus.batteryPercent
+      : 50;
+    const battery = arrived ? Math.max(5, currentBattery - 1) : currentBattery;
     const kmLeft =
       Math.abs(next.kmFromOrigin - route.stops[index].kmFromOrigin) *
       (arrived ? 1 : 1 - share);
+    const nextLat = arrived ? to.lat : from.lat + (to.lat - from.lat) * share;
+    const nextLng = arrived ? to.lng : from.lng + (to.lng - from.lng) * share;
+    if (!Number.isFinite(nextLat) || !Number.isFinite(nextLng)) continue;
 
     updates.push({
       id: bus.id,
       data: {
-        lat: arrived ? to.lat : from.lat + (to.lat - from.lat) * share,
-        lng: arrived ? to.lng : from.lng + (to.lng - from.lng) * share,
+        lat: nextLat,
+        lng: nextLng,
         headingDeg: headingBetween(from, to),
         direction,
         currentStopIndex: index,

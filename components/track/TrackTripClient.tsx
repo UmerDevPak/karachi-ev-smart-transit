@@ -121,12 +121,11 @@ export default function TrackTripClient() {
     );
   }, [trip, bus, route]);
 
-  const etaMins = useMemo(() => {
-    if (trip?.status === "arrived" || trip?.status === "picked_up") return 0;
-    const base = Math.max(1, stopsAway * 2);
-    const delayAdd = bus?.delayMins ? Math.round(bus.delayMins / 2) : 0;
-    return base + delayAdd;
-  }, [trip?.status, stopsAway, bus?.delayMins]);
+  const etaMins =
+    trip?.status === "arrived" || trip?.status === "picked_up"
+      ? 0
+      : Math.max(1, stopsAway * 2) +
+        (bus?.delayMins ? Math.round(bus.delayMins / 2) : 0);
 
   const triggerAlerts = useCallback(
     (status: SharedTripStatus, passenger: string, stopName: string) => {

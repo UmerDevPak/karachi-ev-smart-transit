@@ -67,11 +67,26 @@ function pointIcon(html: string, className = ""): L.DivIcon {
   });
 }
 
+function isValidLatLng(lat: unknown, lng: unknown): boolean {
+  return (
+    typeof lat === "number" &&
+    typeof lng === "number" &&
+    Number.isFinite(lat) &&
+    Number.isFinite(lng) &&
+    Math.abs(lat) <= 90 &&
+    Math.abs(lng) <= 180
+  );
+}
+
 function FollowSelectedBus({ lat, lng }: { lat?: number; lng?: number }) {
   const map = useMap();
   useEffect(() => {
-    if (lat === undefined || lng === undefined) return;
-    map.panTo([lat, lng], { animate: true, duration: 0.8 });
+    if (!isValidLatLng(lat, lng)) return;
+    try {
+      map.panTo([lat as number, lng as number], { animate: true, duration: 0.8 });
+    } catch {
+      // Ignore pan errors if container is mid-transition.
+    }
   }, [lat, lng, map]);
   return null;
 }
@@ -86,13 +101,17 @@ function FrameTrip({
 }) {
   const map = useMap();
   const points = useMemo<[number, number][]>(() => {
-    if (!userLocation) return [];
+    if (!userLocation || !isValidLatLng(userLocation.lat, userLocation.lng)) {
+      return [];
+    }
     const here: [number, number] = [userLocation.lat, userLocation.lng];
     if (!journey) return [here];
     return [
       here,
-      ...journey.legs.flatMap((leg) =>
-        leg.stops.map((s): [number, number] => [s.lat, s.lng])
+      ...(journey.legs ?? []).flatMap((leg) =>
+        (leg.stops ?? [])
+          .filter((s) => isValidLatLng(s.lat, s.lng))
+          .map((s): [number, number] => [s.lat, s.lng])
       ),
     ];
   }, [journey, userLocation]);
@@ -102,12 +121,16 @@ function FrameTrip({
   useEffect(() => {
     const target = JSON.parse(key) as [number, number][];
     if (target.length === 0) return;
-    if (target.length === 1) map.flyTo(target[0], 14, { duration: 0.8 });
-    else
-      map.flyToBounds(L.latLngBounds(target), {
-        padding: [44, 44],
-        duration: 0.9,
-      });
+    try {
+      if (target.length === 1) map.flyTo(target[0], 14, { duration: 0.8 });
+      else
+        map.flyToBounds(L.latLngBounds(target), {
+          padding: [44, 44],
+          duration: 0.9,
+        });
+    } catch {
+      // Ignore bounds/fly errors if container is hidden or resizing.
+    }
   }, [key, map]);
   return null;
 }
@@ -116,12 +139,19 @@ function MapHousekeeping() {
   const map = useMap();
   useEffect(() => {
     const container = map.getContainer();
-    const initialTimer = window.setTimeout(() => map.invalidateSize(), 100);
+    const safeInvalidate = () => {
+      try {
+        map.invalidateSize();
+      } catch {
+        // Ignore invalidate errors during unmount/hide.
+      }
+    };
+    const initialTimer = window.setTimeout(safeInvalidate, 100);
 
     let rafId: number | null = null;
     const observer = new ResizeObserver(() => {
       if (rafId !== null) window.cancelAnimationFrame(rafId);
-      rafId = window.requestAnimationFrame(() => map.invalidateSize());
+      rafId = window.requestAnimationFrame(safeInvalidate);
     });
     observer.observe(container);
 
@@ -343,14 +373,24 @@ export default function TransitMapInner({
 
         {visibleRoutes.map((route) => {
           const color = getLine(route.id).lineColor;
+          const polylinePts: [number, number][] = (route.polyline ?? [])
+            .map((p): [number, number] =>
+              Array.isArray(p)
+                ? [Number(p[0]), Number(p[1])]
+                : [Number(p?.lat), Number(p?.lng)]
+            )
+            .filter(([lat, lng]) => isValidLatLng(lat, lng));
+          const validStops = (route.stops ?? []).filter((s) =>
+            isValidLatLng(s.lat, s.lng)
+          );
           return (
             <React.Fragment key={route.id}>
               <GlowLine
-                points={route.polyline.map((p) => [p.lat, p.lng])}
+                points={polylinePts}
                 color={color}
                 dimmed={journey !== null}
               />
-              {route.stops.map((stop) => (
+              {validStops.map((stop) => (
                 <CircleMarker
                   key={stop.id}
                   center={[stop.lat, stop.lng]}
@@ -382,57 +422,69 @@ export default function TransitMapInner({
           );
         })}
 
-        {journey?.legs.map((leg) => (
-          <React.Fragment key={`${leg.routeId}-${leg.boardStop.id}`}>
-            <GlowLine
-              points={leg.stops.map((s) => [s.lat, s.lng])}
-              color={leg.lineColor}
-              strong
-            />
-            {leg.stops.map((s) => (
-              <CircleMarker
-                key={s.id}
-                center={[s.lat, s.lng]}
-                radius={5}
-                interactive={false}
-                pathOptions={{
-                  color: "#ffffff",
-                  fillColor: leg.lineColor,
-                  fillOpacity: 1,
-                  weight: 2,
-                }}
+        {journey?.legs.map((leg) => {
+          const legStops = (leg.stops ?? []).filter((s) =>
+            isValidLatLng(s.lat, s.lng)
+          );
+          return (
+            <React.Fragment key={`${leg.routeId}-${leg.boardStop.id}`}>
+              <GlowLine
+                points={legStops.map((s) => [s.lat, s.lng])}
+                color={leg.lineColor}
+                strong
               />
-            ))}
-          </React.Fragment>
-        ))}
+              {legStops.map((s) => (
+                <CircleMarker
+                  key={s.id}
+                  center={[s.lat, s.lng]}
+                  radius={5}
+                  interactive={false}
+                  pathOptions={{
+                    color: "#ffffff",
+                    fillColor: leg.lineColor,
+                    fillOpacity: 1,
+                    weight: 2,
+                  }}
+                />
+              ))}
+            </React.Fragment>
+          );
+        })}
 
-        {userLocation && boarding && (
-          <Polyline
-            positions={[
-              [userLocation.lat, userLocation.lng],
-              [boarding.lat, boarding.lng],
-            ]}
-            pathOptions={{ color: "#60a5fa", weight: 4, dashArray: "2 9" }}
-          />
-        )}
-        {transfer && transfer.walkMeters > 0 && (
-          <Polyline
-            positions={[
-              [transfer.fromStop.lat, transfer.fromStop.lng],
-              [transfer.toStop.lat, transfer.toStop.lng],
-            ]}
-            pathOptions={{ color: "#fbbf24", weight: 4, dashArray: "2 9" }}
-          />
-        )}
+        {userLocation &&
+          boarding &&
+          isValidLatLng(userLocation.lat, userLocation.lng) &&
+          isValidLatLng(boarding.lat, boarding.lng) && (
+            <Polyline
+              positions={[
+                [userLocation.lat, userLocation.lng],
+                [boarding.lat, boarding.lng],
+              ]}
+              pathOptions={{ color: "#60a5fa", weight: 4, dashArray: "2 9" }}
+            />
+          )}
+        {transfer &&
+          transfer.walkMeters > 0 &&
+          isValidLatLng(transfer.fromStop.lat, transfer.fromStop.lng) &&
+          isValidLatLng(transfer.toStop.lat, transfer.toStop.lng) && (
+            <Polyline
+              positions={[
+                [transfer.fromStop.lat, transfer.fromStop.lng],
+                [transfer.toStop.lat, transfer.toStop.lng],
+              ]}
+              pathOptions={{ color: "#fbbf24", weight: 4, dashArray: "2 9" }}
+            />
+          )}
 
         {/* The stretch of road ahead of a delayed bus */}
         {visibleBuses.map((bus) => {
           if (!bus.trafficAhead || bus.trafficAhead === "clear") return null;
           if (isDimmed(bus.routeId)) return null;
+          if (!isValidLatLng(bus.lat, bus.lng)) return null;
           const next = routes
             .find((r) => r.id === bus.routeId)
             ?.stops.find((s) => s.id === bus.nextStopId);
-          if (!next) return null;
+          if (!next || !isValidLatLng(next.lat, next.lng)) return null;
           return (
             <Polyline
               key={`traffic-${bus.id}`}
@@ -452,6 +504,7 @@ export default function TransitMapInner({
         })}
 
         {[...hubs.values()].map(({ stop, lines }) => {
+          if (!isValidLatLng(stop.lat, stop.lng)) return null;
           if (journey && transfer?.fromStop.name !== stop.name) return null;
           return (
             <Marker
@@ -469,41 +522,47 @@ export default function TransitMapInner({
             </Marker>
           );
         })}
-        {transfer && !hubs.has(transfer.fromStop.name) && (
-          <Marker
-            position={[transfer.fromStop.lat, transfer.fromStop.lng]}
-            icon={TRANSFER_ICON}
-            title={`Change at ${transfer.fromStop.name}`}
-          />
-        )}
+        {transfer &&
+          !hubs.has(transfer.fromStop.name) &&
+          isValidLatLng(transfer.fromStop.lat, transfer.fromStop.lng) && (
+            <Marker
+              position={[transfer.fromStop.lat, transfer.fromStop.lng]}
+              icon={TRANSFER_ICON}
+              title={`Change at ${transfer.fromStop.name}`}
+            />
+          )}
 
-        {pickupStopHighlight && pickupIcon && (
-          <Marker
-            position={[pickupStopHighlight.lat, pickupStopHighlight.lng]}
-            icon={pickupIcon}
-          />
-        )}
+        {pickupStopHighlight &&
+          pickupIcon &&
+          isValidLatLng(pickupStopHighlight.lat, pickupStopHighlight.lng) && (
+            <Marker
+              position={[pickupStopHighlight.lat, pickupStopHighlight.lng]}
+              icon={pickupIcon}
+            />
+          )}
 
         {!journey &&
-          chargingDepots.map((depot) => (
-            <Marker
-              key={depot.id}
-              position={[depot.lat, depot.lng]}
-              icon={depotIcon(depot)}
-            >
-              <Popup>
-                <div className="space-y-1 text-xs">
-                  <p className="text-sm font-bold">{depot.name}</p>
-                  <p className="text-muted">
-                    {depot.availableChargers} of {depot.totalChargers} chargers
-                    free, solar {depot.solarReservePct}%
-                  </p>
-                </div>
-              </Popup>
-            </Marker>
-          ))}
+          chargingDepots
+            .filter((depot) => isValidLatLng(depot.lat, depot.lng))
+            .map((depot) => (
+              <Marker
+                key={depot.id}
+                position={[depot.lat, depot.lng]}
+                icon={depotIcon(depot)}
+              >
+                <Popup>
+                  <div className="space-y-1 text-xs">
+                    <p className="text-sm font-bold">{depot.name}</p>
+                    <p className="text-muted">
+                      {depot.availableChargers} of {depot.totalChargers} chargers
+                      free, solar {depot.solarReservePct}%
+                    </p>
+                  </div>
+                </Popup>
+              </Marker>
+            ))}
 
-        {userLocation && (
+        {userLocation && isValidLatLng(userLocation.lat, userLocation.lng) && (
           <Marker
             position={[userLocation.lat, userLocation.lng]}
             icon={GPS_ICON}
@@ -512,16 +571,18 @@ export default function TransitMapInner({
           />
         )}
 
-        {visibleBuses.map((bus) => (
-          <BusMarker
-            key={bus.id}
-            bus={bus}
-            route={routes.find((r) => r.id === bus.routeId)}
-            selected={bus.id === selectedBusId}
-            dimmed={isDimmed(bus.routeId)}
-            onSelect={onSelectBus}
-          />
-        ))}
+        {visibleBuses
+          .filter((bus) => isValidLatLng(bus.lat, bus.lng))
+          .map((bus) => (
+            <BusMarker
+              key={bus.id}
+              bus={bus}
+              route={routes.find((r) => r.id === bus.routeId)}
+              selected={bus.id === selectedBusId}
+              dimmed={isDimmed(bus.routeId)}
+              onSelect={onSelectBus}
+            />
+          ))}
       </MapContainer>
     </div>
   );

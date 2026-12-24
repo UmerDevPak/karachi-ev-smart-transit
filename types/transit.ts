@@ -293,6 +293,10 @@ export interface CopilotChatRequest {
 export interface CopilotChatResponse {
   reply: string;
   model: string;
-  provider?: "vertexai" | "gemini_api_fallback" | "gemini_api";
+  provider?:
+    | "vertexai"
+    | "gemini_api_fallback"
+    | "gemini_api"
+    | "deterministic_fallback";
   timestamp: string;
 }

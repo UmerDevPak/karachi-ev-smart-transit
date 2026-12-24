@@ -62,9 +62,9 @@ export function rankNearbyStops(
   location: { lat: number; lng: number },
   routes: TransitRoute[]
 ): NearbyStop[] {
-  return routes
+  return (routes ?? [])
     .flatMap((route) =>
-      route.stops.map((stop, index) => ({
+      (route.stops ?? []).map((stop, index) => ({
         route,
         stop,
         index,
@@ -98,15 +98,28 @@ export function minutesUntilBus(
   direction: Direction,
   notBefore = 0
 ): number {
-  const length = route.stops[route.stops.length - 1].kmFromOrigin;
+  const stops = route.stops ?? [];
+  if (stops.length < 2 || !stops[stopIndex]) {
+    return notBefore + (route.headwayMinutes || 10);
+  }
+  const length = stops[stops.length - 1].kmFromOrigin;
   const lap = 2 * length;
+  const lapMins = kmToMins(lap);
+  if (!(length > 0) || !Number.isFinite(lapMins) || lapMins <= 0) {
+    return notBefore + (route.headwayMinutes || 10);
+  }
   const phase = (km: number, dir: Direction) => (dir === 1 ? km : lap - km);
   const gap =
-    phase(route.stops[stopIndex].kmFromOrigin, direction) -
-    phase(busKm(bus, route), bus.direction ?? 1);
-  const lapMins = kmToMins(lap);
+    phase(stops[stopIndex].kmFromOrigin, direction) -
+    phase(busKm(bus, route), bus.direction === -1 ? -1 : 1);
   let mins = kmToMins(((gap % lap) + lap) % lap) + (bus.delayMins ?? 0);
-  while (mins < notBefore) mins += lapMins;
+  if (!Number.isFinite(mins)) {
+    return notBefore + (route.headwayMinutes || 10);
+  }
+  if (mins < notBefore) {
+    const laps = Math.max(1, Math.ceil((notBefore - mins) / lapMins));
+    mins += laps * lapMins;
+  }
   return mins;
 }
 
@@ -381,7 +394,7 @@ export function applyConcession(
 /** Unique stop names across all lines, in alphabetical order. */
 export function listStopNames(routes: TransitRoute[]): string[] {
   return [
-    ...new Set(routes.flatMap((r) => r.stops.map((s) => s.name))),
+    ...new Set((routes ?? []).flatMap((r) => (r.stops ?? []).map((s) => s.name))),
   ].sort((a, b) => a.localeCompare(b));
 }
 

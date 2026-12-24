@@ -4,8 +4,9 @@ import React, { useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { BadgeCheck } from "lucide-react";
 import { passCode } from "@/components/commuter/BoardingPass";
+import { LINE_ORDER } from "@/lib/lines";
 import { passNeedsCheckOn, verifyBoardingPass } from "@/lib/transitActions";
-import type { BusTelemetry, TicketRecord } from "@/types/transit";
+import type { BusTelemetry, RouteId, TicketRecord } from "@/types/transit";
 
 const CHECK: Record<"regular" | "student" | "disabled", string> = {
   regular: "Regular fare",
@@ -17,9 +18,11 @@ const CHECK: Record<"regular" | "student" | "disabled", string> = {
 export default function PassCheck({
   bus,
   tickets,
+  onSelectRoute,
 }: {
   bus: BusTelemetry;
   tickets: TicketRecord[];
+  onSelectRoute?: (routeId: RouteId) => void;
 }) {
   const reduceMotion = useReducedMotion();
   const [stampingId, setStampingId] = useState<string | null>(null);
@@ -27,6 +30,12 @@ export default function PassCheck({
     null
   );
   const waiting = tickets.filter((t) => passNeedsCheckOn(t, bus.routeId));
+  const otherRoutesWaiting = LINE_ORDER.filter((r) => r !== bus.routeId)
+    .map((routeId) => ({
+      routeId,
+      count: tickets.filter((t) => passNeedsCheckOn(t, routeId)).length,
+    }))
+    .filter((item) => item.count > 0);
 
   const stamp = async (ticket: TicketRecord) => {
     setStampingId(ticket.id);
@@ -67,9 +76,26 @@ export default function PassCheck({
         </p>
       )}
       {waiting.length === 0 ? (
-        <p className="mt-4 text-sm text-muted">
-          No passes waiting on {bus.routeId}.
-        </p>
+        <div className="mt-4 space-y-2.5">
+          <p className="text-sm text-muted">
+            No passes waiting on {bus.routeId}.
+          </p>
+          {otherRoutesWaiting.length > 0 && onSelectRoute && (
+            <div className="flex flex-wrap gap-2">
+              {otherRoutesWaiting.map(({ routeId, count }) => (
+                <button
+                  key={routeId}
+                  type="button"
+                  onClick={() => onSelectRoute(routeId)}
+                  className="min-h-[44px] rounded-lg border border-ev3/50 bg-ev3/10 px-3 py-1.5 text-xs font-bold text-ev3 transition hover:bg-ev3/20 active:scale-[0.97]"
+                >
+                  {count} {count === 1 ? "pass" : "passes"} waiting on {routeId}{" "}
+                  — switch bus
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
       ) : (
         <ul className="mt-3 space-y-2.5">
           <AnimatePresence initial={false}>
