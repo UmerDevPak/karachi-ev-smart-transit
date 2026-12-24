@@ -4,21 +4,33 @@ import React, { useMemo, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import {
   AlertTriangle,
+  Award,
   Battery,
   Bus,
+  Construction,
   CreditCard,
+  Leaf,
   MapPin,
   QrCode,
   RefreshCw,
+  TrafficCone,
   Users,
   Zap,
 } from "lucide-react";
 import CopilotDrawer from "@/components/chat/CopilotDrawer";
 import TransitMapClient from "@/components/map/TransitMapClient";
+import BrtConstructionTracker from "@/components/ui/BrtConstructionTracker";
 import { useAuth } from "@/context/AuthContext";
 import { useBuses, useDepots, useRoutes } from "@/hooks/useTransitData";
 import { calculateSmtaFarePkr } from "@/lib/haversine";
-import type { CrowdStatus, RouteId } from "@/types/transit";
+import {
+  BUS_SEATED_CAPACITY,
+  BUS_WOMEN_SEATS_MAX,
+  WEEKLY_FARE_CAP_RIDES,
+  type CrowdStatus,
+  type RouteId,
+  type TrafficLevel,
+} from "@/types/transit";
 
 const CROWD_BADGE: Record<
   CrowdStatus,
@@ -38,6 +50,26 @@ const CROWD_BADGE: Record<
   },
 };
 
+const TRAFFIC_BADGE: Record<
+  TrafficLevel,
+  { label: string; className: string }
+> = {
+  clear: {
+    label: "Clear",
+    className: "border-emerald-500/30 bg-emerald-500/10 text-emerald-300",
+  },
+  moderate: {
+    label: "Moderate",
+    className: "border-amber-500/40 bg-amber-500/15 text-amber-300",
+  },
+  heavy_gridlock: {
+    label: "Heavy Gridlock",
+    className: "border-rose-500/40 bg-rose-500/20 text-rose-300",
+  },
+};
+
+type PanelTab = "fleet" | "construction" | "perks";
+
 export default function CommuterAppPage() {
   const shouldReduceMotion = useReducedMotion();
   const { profile } = useAuth();
@@ -47,6 +79,7 @@ export default function CommuterAppPage() {
 
   const [selectedRoute, setSelectedRoute] = useState<RouteId | "ALL">("ALL");
   const [selectedBusId, setSelectedBusId] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<PanelTab>("fleet");
   const [calcRouteId, setCalcRouteId] = useState<RouteId>("EV-1");
   const [fromStopId, setFromStopId] = useState<string>("ev1-malir-cantt");
   const [toStopId, setToStopId] = useState<string>("ev1-ftc");
@@ -57,20 +90,43 @@ export default function CommuterAppPage() {
   );
 
   const stops = activeCalcRoute?.stops ?? [];
-  const fromStop =
-    stops.find((s) => s.id === fromStopId) ?? stops[0];
+  const fromStop = stops.find((s) => s.id === fromStopId) ?? stops[0];
   const toStop =
     stops.find((s) => s.id === toStopId) ?? stops[stops.length - 1];
 
   const tripDistanceKm =
     fromStop && toStop
-      ? Math.round(Math.abs(toStop.kmFromOrigin - fromStop.kmFromOrigin) * 10) / 10
+      ? Math.round(Math.abs(toStop.kmFromOrigin - fromStop.kmFromOrigin) * 10) /
+        10
       : 0;
-  const computedFarePkr = calculateSmtaFarePkr(tripDistanceKm);
+  const baseFarePkr = calculateSmtaFarePkr(tripDistanceKm);
+
+  const weeklyRideCount = profile?.weeklyRideCount ?? 8;
+  const greenPoints = profile?.greenPoints ?? 145;
+  const co2SavedKg = profile?.co2SavedKg ?? 11.2;
+  const fareCapUnlocked = weeklyRideCount >= WEEKLY_FARE_CAP_RIDES;
+  const effectiveFarePkr = fareCapUnlocked ? baseFarePkr / 2 : baseFarePkr;
+  const capProgressPct = Math.min(
+    100,
+    Math.round((weeklyRideCount / WEEKLY_FARE_CAP_RIDES) * 100)
+  );
+
+  const commuterPerks = useMemo(
+    () => ({
+      weeklyRideCount,
+      greenPoints,
+      co2SavedKg,
+      fareCapUnlocked,
+    }),
+    [weeklyRideCount, greenPoints, co2SavedKg, fareCapUnlocked]
+  );
 
   const offlineDepots = depots.filter((d) => d.powerSource === "Offline");
   const fallbackBuses = buses.filter(
     (b) => b.isHybridFallback || b.activeStatus === "charging_needed"
+  );
+  const gridlockBuses = buses.filter(
+    (b) => b.trafficAhead === "heavy_gridlock"
   );
 
   const visibleBuses =
@@ -96,11 +152,11 @@ export default function CommuterAppPage() {
             <span>KARACHI COMMUTER PORTAL • LIVE EV TELEMETRY</span>
           </div>
           <h1 className="mt-1 text-2xl font-bold tracking-tight text-white">
-            Peoples Bus EV Live Tracker &amp; Breeze Pass
+            Peoples Bus EV Live Tracker, BRT Status &amp; GreenMiles
           </h1>
           <p className="text-xs text-slate-400 sm:text-sm">
             EV-1 (Malir Cantt – Clifton) &amp; EV-3 (Check Post 5 – Numaish) •
-            Official SMTA Fares: Rs. 80 (&le;15 km) / Rs. 120 (&gt;15 km)
+            60-Capacity Live Seat Count • SMTA Fares: Rs. 80 / Rs. 120
           </p>
         </div>
 
@@ -126,11 +182,14 @@ export default function CommuterAppPage() {
             buses={buses}
             routes={routes}
             chargingDepots={depots}
+            commuterPerks={commuterPerks}
           />
         </div>
       </header>
 
-      {(offlineDepots.length > 0 || fallbackBuses.length > 0) && (
+      {(offlineDepots.length > 0 ||
+        fallbackBuses.length > 0 ||
+        gridlockBuses.length > 0) && (
         <motion.div
           initial={shouldReduceMotion ? false : { opacity: 0, y: -6 }}
           animate={{ opacity: 1, y: 0 }}
@@ -144,13 +203,17 @@ export default function CommuterAppPage() {
             <span>
               <strong>Live Operations Alert:</strong>{" "}
               {offlineDepots.length > 0 &&
-                `${offlineDepots.map((d) => d.name).join(", ")} on K-Electric Outage (Solar Backup hubs active). `}
+                `${offlineDepots.map((d) => d.name).join(", ")} on KE Grid Outage (Solar Backup active). `}
+              {gridlockBuses.length > 0 &&
+                `Heavy Gridlock (+12m) reported ahead of ${gridlockBuses.map((b) => b.fleetNumber).join(", ")}. `}
               {fallbackBuses.length > 0 &&
                 `${fallbackBuses
                   .map(
                     (b) =>
                       `${b.fleetNumber} (${
-                        b.isHybridFallback ? "Hybrid Fallback" : "Low Battery Rerouting"
+                        b.isHybridFallback
+                          ? "Hybrid Fallback"
+                          : "Low Battery Rerouting"
                       })`
                   )
                   .join(" • ")}`}
@@ -208,161 +271,379 @@ export default function CommuterAppPage() {
           </div>
         </section>
 
-        <aside className="space-y-5 lg:col-span-5">
-          <div className="rounded-2xl border border-white/10 bg-slate-900/80 p-4">
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="flex items-center gap-2 text-sm font-bold text-white">
-                <Bus className="h-4 w-4 text-emerald-400" aria-hidden="true" />
-                Live EV Fleet ({visibleBuses.length})
-              </h2>
-              {busesLoading && (
-                <RefreshCw
-                  className="h-3.5 w-3.5 animate-spin text-slate-400"
-                  aria-hidden="true"
-                />
-              )}
-            </div>
+        <aside className="space-y-4 lg:col-span-5">
+          <div
+            role="tablist"
+            aria-label="Commuter Hub Panels"
+            className="grid grid-cols-3 gap-1.5 rounded-2xl border border-white/10 bg-slate-900/90 p-1.5 text-xs"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "fleet"}
+              onClick={() => setActiveTab("fleet")}
+              className={`flex items-center justify-center gap-1.5 rounded-xl py-2 font-semibold transition ${
+                activeTab === "fleet"
+                  ? "bg-emerald-400 text-slate-950"
+                  : "text-slate-300 hover:bg-white/5 hover:text-white"
+              }`}
+            >
+              <Bus className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Live Fleet</span>
+            </button>
 
-            <div className="space-y-2.5">
-              {visibleBuses.map((bus) => {
-                const crowd = CROWD_BADGE[bus.crowdStatus];
-                const isLow = bus.batteryPercent < 25;
-                const isSelected = selectedBusId === bus.id;
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "construction"}
+              onClick={() => setActiveTab("construction")}
+              className={`flex items-center justify-center gap-1.5 rounded-xl py-2 font-semibold transition ${
+                activeTab === "construction"
+                  ? "bg-amber-400 text-slate-950"
+                  : "text-slate-300 hover:bg-white/5 hover:text-white"
+              }`}
+            >
+              <Construction className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>BRT Tracker</span>
+            </button>
 
-                return (
-                  <button
-                    key={bus.id}
-                    type="button"
-                    onClick={() => setSelectedBusId(bus.id)}
-                    className={`w-full rounded-xl border p-3 text-left transition ${
-                      isSelected
-                        ? "border-emerald-400 bg-slate-800/90"
-                        : "border-white/10 bg-slate-950/70 hover:border-white/25"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-sm font-bold text-white">
-                          {bus.fleetNumber}
-                        </span>
-                        <span className="rounded-md bg-white/10 px-1.5 py-0.5 font-mono text-[10px] text-slate-200">
-                          {bus.routeId}
-                        </span>
-                        {bus.isHybridFallback && (
-                          <span className="rounded-md bg-amber-400/20 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">
-                            Hybrid Fallback
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "perks"}
+              onClick={() => setActiveTab("perks")}
+              className={`flex items-center justify-center gap-1.5 rounded-xl py-2 font-semibold transition ${
+                activeTab === "perks"
+                  ? "bg-sky-400 text-slate-950"
+                  : "text-slate-300 hover:bg-white/5 hover:text-white"
+              }`}
+            >
+              <Leaf className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>GreenMiles</span>
+            </button>
+          </div>
+
+          {activeTab === "fleet" && (
+            <div className="space-y-4">
+              <div className="rounded-2xl border border-white/10 bg-slate-900/80 p-4">
+                <div className="mb-3 flex items-center justify-between">
+                  <h2 className="flex items-center gap-2 text-sm font-bold text-white">
+                    <Bus
+                      className="h-4 w-4 text-emerald-400"
+                      aria-hidden="true"
+                    />
+                    Live EV Fleet ({visibleBuses.length})
+                  </h2>
+                  {busesLoading && (
+                    <RefreshCw
+                      className="h-3.5 w-3.5 animate-spin text-slate-400"
+                      aria-hidden="true"
+                    />
+                  )}
+                </div>
+
+                <div className="space-y-2.5">
+                  {visibleBuses.map((bus) => {
+                    const crowd = CROWD_BADGE[bus.crowdStatus];
+                    const trafficLevel: TrafficLevel =
+                      bus.trafficAhead ?? "clear";
+                    const traffic = TRAFFIC_BADGE[trafficLevel];
+                    const isLow = bus.batteryPercent < 25;
+                    const isSelected = selectedBusId === bus.id;
+                    const seatedFree = Math.max(
+                      0,
+                      BUS_SEATED_CAPACITY - bus.passengerCount
+                    );
+
+                    return (
+                      <button
+                        key={bus.id}
+                        type="button"
+                        onClick={() => setSelectedBusId(bus.id)}
+                        className={`w-full rounded-xl border p-3 text-left transition ${
+                          isSelected
+                            ? "border-emerald-400 bg-slate-800/90"
+                            : "border-white/10 bg-slate-950/70 hover:border-white/25"
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono text-sm font-bold text-white">
+                              {bus.fleetNumber}
+                            </span>
+                            <span className="rounded-md bg-white/10 px-1.5 py-0.5 font-mono text-[10px] text-slate-200">
+                              {bus.routeId}
+                            </span>
+                            {bus.isHybridFallback && (
+                              <span className="rounded-md bg-amber-400/20 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">
+                                Hybrid
+                              </span>
+                            )}
+                          </div>
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${crowd.className}`}
+                          >
+                            <Users className="h-3 w-3" aria-hidden="true" />
+                            {crowd.label}
+                          </span>
+                        </div>
+
+                        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300">
+                          <span>
+                            Next:{" "}
+                            <strong className="text-white">
+                              {bus.nextStopName}
+                            </strong>{" "}
+                            <span className="tabular-nums text-emerald-300">
+                              ({bus.etaMinutes} min)
+                            </span>
+                          </span>
+                          <span
+                            className={`inline-flex items-center gap-1 font-mono tabular-nums ${
+                              isLow
+                                ? "font-bold text-rose-400"
+                                : "text-emerald-300"
+                            }`}
+                          >
+                            <Battery
+                              className="h-3.5 w-3.5"
+                              aria-hidden="true"
+                            />
+                            {bus.batteryPercent}%
+                          </span>
+                        </div>
+
+                        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2 text-[11px]">
+                          <span className="tabular-nums text-slate-300">
+                            Load:{" "}
+                            <strong className="text-white">
+                              {bus.passengerCount}/{bus.capacity}
+                            </strong>{" "}
+                            ({seatedFree > 0 ? `${seatedFree} seats` : "standing"})
+                            • Women:{" "}
+                            <strong className="text-pink-300">
+                              {bus.womenSeatsAvailable ?? 0}/{BUS_WOMEN_SEATS_MAX}
+                            </strong>
+                          </span>
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-semibold ${traffic.className}`}
+                          >
+                            <TrafficCone
+                              className="h-3 w-3"
+                              aria-hidden="true"
+                            />
+                            {traffic.label}
+                            {(bus.delayMins ?? 0) > 0
+                              ? ` +${bus.delayMins}m`
+                              : ""}
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-white/10 bg-slate-900/80 p-4">
+                <h2 className="flex items-center gap-2 text-sm font-bold text-white">
+                  <CreditCard
+                    className="h-4 w-4 text-sky-400"
+                    aria-hidden="true"
+                  />
+                  SMTA Fare Calculator &amp; Breeze Pass
+                </h2>
+
+                <div className="mt-3 grid grid-cols-2 gap-2">
+                  {(["EV-1", "EV-3"] as const).map((rId) => (
+                    <button
+                      key={rId}
+                      type="button"
+                      onClick={() => handleRouteSelectForCalc(rId)}
+                      className={`rounded-xl border py-1.5 text-xs font-semibold transition ${
+                        calcRouteId === rId
+                          ? "border-sky-400 bg-sky-500/20 text-sky-200"
+                          : "border-white/10 bg-slate-950 text-slate-400 hover:text-white"
+                      }`}
+                    >
+                      {rId}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
+                  <label className="block text-[11px] text-slate-400">
+                    From Stop
+                    <select
+                      value={fromStop?.id ?? ""}
+                      onChange={(e) => setFromStopId(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-white/10 bg-slate-950 px-2.5 py-2 text-xs text-white focus:border-emerald-400 focus:outline-none"
+                    >
+                      {stops.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name} ({s.kmFromOrigin} km)
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="block text-[11px] text-slate-400">
+                    To Stop
+                    <select
+                      value={toStop?.id ?? ""}
+                      onChange={(e) => setToStopId(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-white/10 bg-slate-950 px-2.5 py-2 text-xs text-white focus:border-emerald-400 focus:outline-none"
+                    >
+                      {stops.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name} ({s.kmFromOrigin} km)
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+
+                <div className="mt-4 rounded-xl border border-emerald-500/25 bg-gradient-to-br from-slate-950 to-emerald-950/40 p-3.5">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="space-y-1">
+                      <p className="text-[11px] uppercase tracking-wider text-slate-400">
+                        SMTA EV Fare ({tripDistanceKm} km)
+                      </p>
+                      <div className="flex items-baseline gap-2">
+                        <p className="tabular-nums text-2xl font-extrabold text-emerald-400">
+                          Rs. {effectiveFarePkr}
+                        </p>
+                        {fareCapUnlocked && (
+                          <span className="rounded-md bg-emerald-400/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-emerald-300">
+                            50% CAP ACTIVE (was Rs. {baseFarePkr})
                           </span>
                         )}
                       </div>
-                      <span
-                        className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${crowd.className}`}
-                      >
-                        <Users className="h-3 w-3" aria-hidden="true" />
-                        {crowd.label}
+                      <p className="font-mono text-[11px] text-slate-300">
+                        {profile?.breezeCardNumber ?? "BRZ-KHI-2026"} • Bal Rs.{" "}
+                        {profile?.breezeBalancePkr ?? 640}
+                      </p>
+                    </div>
+                    <div className="flex flex-col items-center rounded-xl border border-white/15 bg-white p-2 text-slate-950">
+                      <QrCode className="h-11 w-11" aria-hidden="true" />
+                      <span className="mt-0.5 font-mono text-[9px] font-bold">
+                        QR / BREEZE
                       </span>
                     </div>
+                  </div>
 
-                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300">
-                      <span>
-                        Next: <strong className="text-white">{bus.nextStopName}</strong>{" "}
-                        <span className="tabular-nums text-emerald-300">
-                          ({bus.etaMinutes} min)
-                        </span>
+                  {/* Compact OMNY-style Weekly Fare Cap progress bar */}
+                  <div className="mt-3 border-t border-white/10 pt-2.5">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="font-semibold text-emerald-300">
+                        Weekly Fare Cap ({weeklyRideCount}/
+                        {WEEKLY_FARE_CAP_RIDES} rides)
                       </span>
-                      <span
-                        className={`inline-flex items-center gap-1 font-mono tabular-nums ${
-                          isLow ? "font-bold text-rose-400" : "text-emerald-300"
-                        }`}
-                      >
-                        <Battery className="h-3.5 w-3.5" aria-hidden="true" />
-                        {bus.batteryPercent}% • {bus.estimatedRangeKm} km
+                      <span className="tabular-nums font-mono text-slate-300">
+                        {greenPoints} pts • {co2SavedKg} kg CO₂ saved
                       </span>
                     </div>
-                  </button>
-                );
-              })}
+                    <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-slate-800">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-sky-400 transition-all"
+                        style={{ width: `${capProgressPct}%` }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
             </div>
-          </div>
+          )}
 
-          <div className="rounded-2xl border border-white/10 bg-slate-900/80 p-4">
-            <h2 className="flex items-center gap-2 text-sm font-bold text-white">
-              <CreditCard
-                className="h-4 w-4 text-sky-400"
-                aria-hidden="true"
-              />
-              SMTA Fare Calculator &amp; Breeze Digital Pass
-            </h2>
+          {activeTab === "construction" && (
+            <div className="rounded-2xl border border-white/10 bg-slate-900/80 p-4">
+              <BrtConstructionTracker />
+            </div>
+          )}
 
-            <div className="mt-3 grid grid-cols-2 gap-2">
-              {(["EV-1", "EV-3"] as const).map((rId) => (
-                <button
-                  key={rId}
-                  type="button"
-                  onClick={() => handleRouteSelectForCalc(rId)}
-                  className={`rounded-xl border py-1.5 text-xs font-semibold transition ${
-                    calcRouteId === rId
-                      ? "border-sky-400 bg-sky-500/20 text-sky-200"
-                      : "border-white/10 bg-slate-950 text-slate-400 hover:text-white"
+          {activeTab === "perks" && (
+            <div className="space-y-4 rounded-2xl border border-white/10 bg-slate-900/80 p-5">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <h2 className="flex items-center gap-2 text-sm font-bold text-white">
+                    <Award
+                      className="h-4 w-4 text-emerald-400"
+                      aria-hidden="true"
+                    />
+                    GreenMiles &amp; OMNY-Style Weekly Fare Cap
+                  </h2>
+                  <p className="mt-0.5 text-xs text-slate-400">
+                    Complete 10 weekly EV rides to unlock 50% Student/Regular
+                    Loyalty Discount on Ride #11+
+                  </p>
+                </div>
+                <span
+                  className={`rounded-full px-2.5 py-1 font-mono text-[10px] font-bold ${
+                    fareCapUnlocked
+                      ? "bg-emerald-400 text-slate-950"
+                      : "bg-sky-500/20 text-sky-300"
                   }`}
                 >
-                  {rId}
-                </button>
-              ))}
-            </div>
-
-            <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
-              <label className="block text-[11px] text-slate-400">
-                From Stop
-                <select
-                  value={fromStop?.id ?? ""}
-                  onChange={(e) => setFromStopId(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-white/10 bg-slate-950 px-2.5 py-2 text-xs text-white focus:border-emerald-400 focus:outline-none"
-                >
-                  {stops.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name} ({s.kmFromOrigin} km)
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="block text-[11px] text-slate-400">
-                To Stop
-                <select
-                  value={toStop?.id ?? ""}
-                  onChange={(e) => setToStopId(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-white/10 bg-slate-950 px-2.5 py-2 text-xs text-white focus:border-emerald-400 focus:outline-none"
-                >
-                  {stops.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name} ({s.kmFromOrigin} km)
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-
-            <div className="mt-4 flex items-center justify-between rounded-xl border border-emerald-500/25 bg-gradient-to-br from-slate-950 to-emerald-950/40 p-3.5">
-              <div className="space-y-1">
-                <p className="text-[11px] uppercase tracking-wider text-slate-400">
-                  Official SMTA EV Fare ({tripDistanceKm} km)
-                </p>
-                <p className="tabular-nums text-2xl font-extrabold text-emerald-400">
-                  Rs. {computedFarePkr}
-                </p>
-                <p className="font-mono text-[11px] text-slate-300">
-                  Breeze Card: {profile?.breezeCardNumber ?? "BRZ-KHI-2026"} •
-                  Bal Rs. {profile?.breezeBalancePkr ?? 640}
-                </p>
-              </div>
-              <div className="flex flex-col items-center rounded-xl border border-white/15 bg-white p-2 text-slate-950">
-                <QrCode className="h-12 w-12" aria-hidden="true" />
-                <span className="mt-0.5 font-mono text-[9px] font-bold">
-                  QR / BREEZE
+                  {fareCapUnlocked
+                    ? "50% UNLOCKED"
+                    : `${WEEKLY_FARE_CAP_RIDES - weeklyRideCount} RIDES LEFT`}
                 </span>
               </div>
+
+              <div className="rounded-2xl border border-white/10 bg-slate-950/80 p-4">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold text-white">
+                    10-Ride Weekly Cap Progress
+                  </span>
+                  <span className="tabular-nums font-mono font-bold text-emerald-400">
+                    {weeklyRideCount} / {WEEKLY_FARE_CAP_RIDES}
+                  </span>
+                </div>
+                <div className="mt-2.5 grid grid-cols-10 gap-1">
+                  {Array.from({ length: WEEKLY_FARE_CAP_RIDES }).map((_, i) => (
+                    <div
+                      key={i}
+                      className={`h-3 rounded-sm transition-colors ${
+                        i < weeklyRideCount
+                          ? "bg-emerald-400"
+                          : "bg-slate-800"
+                      }`}
+                    />
+                  ))}
+                </div>
+                <p className="mt-2.5 text-[11px] text-slate-400">
+                  {fareCapUnlocked
+                    ? "Ride #11+ active: Your EV-1 & EV-3 fares drop to Rs. 40 / Rs. 60 automatically on Breeze Card & QR Wallet."
+                    : "Issue tickets on /conductor to watch your weekly ride count increment live in Firestore."}
+                </p>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="rounded-2xl border border-emerald-500/25 bg-emerald-500/10 p-4">
+                  <p className="text-[11px] text-emerald-200/80">
+                    GreenMiles Points
+                  </p>
+                  <p className="mt-1 tabular-nums text-2xl font-black text-emerald-300">
+                    {greenPoints}
+                  </p>
+                  <p className="mt-1 text-[10px] text-slate-300">
+                    +15 pts/ride • +25 pts off-peak bonus
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border border-sky-500/25 bg-sky-500/10 p-4">
+                  <p className="text-[11px] text-sky-200/80">
+                    CO₂ Saved vs Petrol
+                  </p>
+                  <p className="mt-1 tabular-nums text-2xl font-black text-sky-300">
+                    {co2SavedKg} kg
+                  </p>
+                  <p className="mt-1 text-[10px] text-slate-300">
+                    Compared to petrol rickshaw / car
+                  </p>
+                </div>
+              </div>
             </div>
-          </div>
+          )}
         </aside>
       </div>
     </main>

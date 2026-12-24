@@ -33,11 +33,7 @@ export interface TransitMapProps {
 
 const KARACHI_CENTER: [number, number] = [24.884, 67.115];
 
-function MapFocusController({
-  center,
-}: {
-  center?: [number, number];
-}) {
+function MapFocusController({ center }: { center?: [number, number] }) {
   const map = useMap();
   useEffect(() => {
     if (!center) return;
@@ -57,17 +53,26 @@ function createBusDivIcon(bus: BusTelemetry, isSelected: boolean): L.DivIcon {
 
   const borderColor = isSelected
     ? "#ffffff"
-    : isLow
+    : bus.trafficAhead === "heavy_gridlock"
       ? "#ef4444"
-      : "#10b981";
+      : isLow
+        ? "#ef4444"
+        : "#10b981";
 
   const badgeBg = isLow ? "rgba(127,29,29,0.95)" : "rgba(2,6,23,0.94)";
+
+  const trafficChip =
+    bus.trafficAhead === "heavy_gridlock"
+      ? `<span style="background:#ef4444;color:#ffffff;padding:0 4px;border-radius:4px;font-size:9px;">+${bus.delayMins || 12}m</span>`
+      : bus.trafficAhead === "moderate"
+        ? `<span style="background:#f59e0b;color:#020617;padding:0 4px;border-radius:4px;font-size:9px;">+${bus.delayMins || 5}m</span>`
+        : "";
 
   const html = `
     <div style="
       display:inline-flex;
       align-items:center;
-      gap:6px;
+      gap:5px;
       padding:4px 8px;
       border-radius:9999px;
       background:${badgeBg};
@@ -82,6 +87,7 @@ function createBusDivIcon(bus: BusTelemetry, isSelected: boolean): L.DivIcon {
       <span style="width:8px;height:8px;border-radius:9999px;background:${crowdColor};display:inline-block;"></span>
       <span>${bus.fleetNumber}</span>
       <span style="color:${isLow ? "#fca5a5" : "#6ee7b7"};font-family:monospace;">${bus.batteryPercent}%</span>
+      ${trafficChip}
       ${bus.isHybridFallback ? '<span style="background:#f59e0b;color:#020617;padding:0 4px;border-radius:4px;font-size:9px;">HYB</span>' : ""}
     </div>
   `;
@@ -153,6 +159,9 @@ export default function TransitMapInner({
       ? buses
       : buses.filter((b) => b.routeId === selectedRouteId);
 
+  const routeMap = new Map<string, TransitRoute>();
+  for (const r of routes) routeMap.set(r.id, r);
+
   const selectedBus = visibleBuses.find((b) => b.id === selectedBusId);
   const focusCenter: [number, number] | undefined = selectedBus
     ? [selectedBus.lat, selectedBus.lng]
@@ -180,7 +189,7 @@ export default function TransitMapInner({
                 pathOptions={{
                   color: route.colorHex,
                   weight: 5,
-                  opacity: 0.85,
+                  opacity: 0.8,
                 }}
               />
             )}
@@ -216,6 +225,35 @@ export default function TransitMapInner({
             ))}
           </React.Fragment>
         ))}
+
+        {/* Color-coded traffic warning segments ahead of affected buses */}
+        {visibleBuses.map((bus) => {
+          if (!bus.trafficAhead || bus.trafficAhead === "clear") return null;
+          const route = routeMap.get(bus.routeId);
+          if (!route || route.stops.length < 2) return null;
+          const nextIdx = (bus.currentStopIndex + 1) % route.stops.length;
+          const nextStop = route.stops[nextIdx];
+          if (!nextStop) return null;
+
+          const segColor =
+            bus.trafficAhead === "heavy_gridlock" ? "#ef4444" : "#f59e0b";
+
+          return (
+            <Polyline
+              key={`traffic-${bus.id}`}
+              positions={[
+                [bus.lat, bus.lng],
+                [nextStop.lat, nextStop.lng],
+              ]}
+              pathOptions={{
+                color: segColor,
+                weight: 8,
+                opacity: 0.9,
+                dashArray: "8 6",
+              }}
+            />
+          );
+        })}
 
         {chargingDepots.map((depot) => (
           <Marker
@@ -259,12 +297,17 @@ export default function TransitMapInner({
                   Battery: {bus.batteryPercent}% ({bus.estimatedRangeKm} km) •{" "}
                   {bus.speedKmh} km/h
                 </p>
+                <p className="tabular-nums text-slate-300">
+                  Load: {bus.passengerCount}/{bus.capacity} (
+                  {bus.crowdStatus.replace("_", " ")}) • Women seats:{" "}
+                  {bus.womenSeatsAvailable ?? 0}/12
+                </p>
                 <p className="text-slate-300">
-                  Crowd:{" "}
+                  Traffic:{" "}
                   <span className="font-semibold">
-                    {bus.crowdStatus.replace("_", " ")}
-                  </span>{" "}
-                  ({bus.passengerCount}/{bus.capacity})
+                    {bus.trafficAhead ?? "clear"}
+                    {(bus.delayMins ?? 0) > 0 ? ` (+${bus.delayMins}m)` : ""}
+                  </span>
                 </p>
                 <p className="text-emerald-300">
                   Next: {bus.nextStopName} ({bus.etaMinutes} min)
@@ -280,18 +323,18 @@ export default function TransitMapInner({
         ))}
       </MapContainer>
 
-      <div className="pointer-events-none absolute left-3 top-3 z-[400] flex flex-wrap gap-1.5 rounded-xl border border-white/10 bg-slate-950/85 px-2.5 py-1.5 text-[10px] font-medium text-slate-200 backdrop-blur">
+      <div className="pointer-events-none absolute left-3 top-3 z-[400] flex flex-wrap gap-2 rounded-xl border border-white/10 bg-slate-950/85 px-2.5 py-1.5 text-[10px] font-medium text-slate-200 backdrop-blur">
         <span className="inline-flex items-center gap-1">
           <span className="h-2 w-2 rounded-full bg-emerald-400" />
-          KE Grid / Seats
+          Clear / KE Grid
         </span>
         <span className="inline-flex items-center gap-1">
           <span className="h-2 w-2 rounded-full bg-amber-400" />
-          Solar Backup / Standing
+          Mod +5m / Solar
         </span>
         <span className="inline-flex items-center gap-1">
           <span className="h-2 w-2 rounded-full bg-rose-500" />
-          Offline / &lt;25% / Full
+          Gridlock +12m / Offline
         </span>
       </div>
     </div>

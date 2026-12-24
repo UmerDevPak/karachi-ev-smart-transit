@@ -7,16 +7,38 @@ import {
 } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
 import { calculateSmtaFarePkr } from "@/lib/haversine";
-import type {
-  BusTelemetry,
-  ChargingDepot,
-  CrowdStatus,
-  DepotPowerSource,
-  PaymentMethod,
-  RouteId,
-  TicketRecord,
-  TransitRoute,
+import {
+  BUS_MAX_CAPACITY,
+  BUS_WOMEN_SEATS_MAX,
+  type BusTelemetry,
+  type ChargingDepot,
+  type CrowdStatus,
+  type DepotPowerSource,
+  type PaymentMethod,
+  type RouteId,
+  type TicketRecord,
+  type TrafficLevel,
+  type TransitRoute,
+  type UserProfile,
 } from "@/types/transit";
+
+/**
+ * Maps exact passenger count (max 60: 40 seated + 20 standing) to CrowdStatus:
+ * - < 40  -> "seats_available"
+ * - 40-57 -> "standing"
+ * - >= 58 -> "full"
+ */
+export function deriveCrowdStatus(passengerCount: number): CrowdStatus {
+  if (passengerCount < 40) return "seats_available";
+  if (passengerCount <= 57) return "standing";
+  return "full";
+}
+
+export const TRAFFIC_DELAY_MINS: Record<TrafficLevel, number> = {
+  clear: 0,
+  moderate: 5,
+  heavy_gridlock: 12,
+};
 
 export interface IssueTicketInput {
   routeId: RouteId;
@@ -26,6 +48,7 @@ export interface IssueTicketInput {
   distanceKm: number;
   paymentMethod: PaymentMethod;
   breezeCardId?: string;
+  isOffPeak?: boolean;
 }
 
 export async function issueTicket(
@@ -34,6 +57,7 @@ export async function issueTicket(
   const uid = auth.currentUser?.uid ?? "demo-conductor";
   const ticketId = `tkt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
   const farePkr = calculateSmtaFarePkr(input.distanceKm);
+  const nowIso = new Date().toISOString();
 
   const record: TicketRecord = {
     id: ticketId,
@@ -46,29 +70,128 @@ export async function issueTicket(
     farePkr,
     paymentMethod: input.paymentMethod,
     status: input.paymentMethod === "Breeze_Card_Tap" ? "synced" : "issued",
-    issuedAt: new Date().toISOString(),
+    issuedAt: nowIso,
     ...(input.breezeCardId && input.breezeCardId.trim().length >= 4
       ? { breezeCardId: input.breezeCardId.trim() }
       : {}),
   };
 
   await setDoc(doc(db, "tickets", ticketId), record);
+
+  // Auto-increment passengerCount & auto-sync crowdStatus on the bus.
+  const busRef = doc(db, "buses", input.busId);
+  await runTransaction(db, async (tx) => {
+    const busSnap = await tx.get(busRef);
+    if (!busSnap.exists()) return;
+    const bus = busSnap.data() as BusTelemetry;
+    const nextCount = Math.min(BUS_MAX_CAPACITY, (bus.passengerCount ?? 0) + 1);
+    const nextCrowd = deriveCrowdStatus(nextCount);
+    const currentWomen =
+      typeof bus.womenSeatsAvailable === "number" ? bus.womenSeatsAvailable : 6;
+    const nextWomen =
+      nextCount >= 58
+        ? 0
+        : nextCount % 4 === 0
+          ? Math.max(0, currentWomen - 1)
+          : currentWomen;
+
+    tx.update(busRef, {
+      passengerCount: nextCount,
+      crowdStatus: nextCrowd,
+      womenSeatsAvailable: nextWomen,
+      updatedAt: nowIso,
+    });
+  });
+
+  // Credit GreenMiles & Weekly Fare Cap perks on the signed-in user's profile.
+  if (auth.currentUser) {
+    const userRef = doc(db, "users", auth.currentUser.uid);
+    try {
+      await runTransaction(db, async (tx) => {
+        const userSnap = await tx.get(userRef);
+        if (!userSnap.exists()) return;
+        const profile = userSnap.data() as UserProfile;
+        const nextRides = (profile.weeklyRideCount ?? 0) + 1;
+        const pointsEarned = input.isOffPeak ? 25 : 15;
+        const nextPoints = (profile.greenPoints ?? 0) + pointsEarned;
+        const co2Earned = Math.max(0.8, Math.round(input.distanceKm * 0.14 * 10) / 10);
+        const nextCo2 = Math.round(((profile.co2SavedKg ?? 0) + co2Earned) * 10) / 10;
+
+        tx.update(userRef, {
+          weeklyRideCount: nextRides,
+          greenPoints: nextPoints,
+          co2SavedKg: nextCo2,
+          updatedAt: nowIso,
+        });
+      });
+    } catch {
+      // Non-blocking if user profile hasn't synced yet.
+    }
+  }
+
   return record;
 }
 
-const CROWD_PASSENGER_ESTIMATE: Record<CrowdStatus, number> = {
-  seats_available: 16,
-  standing: 32,
-  full: 44,
+export async function decrementBusPassenger(busId: string): Promise<void> {
+  const busRef = doc(db, "buses", busId);
+  const nowIso = new Date().toISOString();
+
+  await runTransaction(db, async (tx) => {
+    const busSnap = await tx.get(busRef);
+    if (!busSnap.exists()) return;
+    const bus = busSnap.data() as BusTelemetry;
+    const nextCount = Math.max(0, (bus.passengerCount ?? 0) - 1);
+    const nextCrowd = deriveCrowdStatus(nextCount);
+    const currentWomen =
+      typeof bus.womenSeatsAvailable === "number" ? bus.womenSeatsAvailable : 4;
+    const nextWomen =
+      nextCount < 40
+        ? Math.min(BUS_WOMEN_SEATS_MAX, currentWomen + 1)
+        : currentWomen;
+
+    tx.update(busRef, {
+      passengerCount: nextCount,
+      crowdStatus: nextCrowd,
+      womenSeatsAvailable: nextWomen,
+      updatedAt: nowIso,
+    });
+  });
+}
+
+const CROWD_PASSENGER_ESTIMATE: Record<
+  CrowdStatus,
+  { count: number; womenSeats: number }
+> = {
+  seats_available: { count: 22, womenSeats: 8 },
+  standing: { count: 48, womenSeats: 2 },
+  full: { count: 59, womenSeats: 0 },
 };
 
 export async function updateBusCrowdStatus(
   busId: string,
   crowdStatus: CrowdStatus
 ): Promise<void> {
+  const estimate = CROWD_PASSENGER_ESTIMATE[crowdStatus];
   await updateDoc(doc(db, "buses", busId), {
     crowdStatus,
-    passengerCount: CROWD_PASSENGER_ESTIMATE[crowdStatus],
+    passengerCount: estimate.count,
+    womenSeatsAvailable: estimate.womenSeats,
+    updatedAt: new Date().toISOString(),
+  });
+}
+
+export async function setBusTraffic(
+  busId: string,
+  trafficAhead: TrafficLevel
+): Promise<void> {
+  const delayMins = TRAFFIC_DELAY_MINS[trafficAhead];
+  const speedKmh =
+    trafficAhead === "clear" ? 38 : trafficAhead === "moderate" ? 24 : 11;
+
+  await updateDoc(doc(db, "buses", busId), {
+    trafficAhead,
+    delayMins,
+    speedKmh,
     updatedAt: new Date().toISOString(),
   });
 }
@@ -187,14 +310,22 @@ export async function stepBusesAlongRoutes(
           ? "charging_needed"
           : "on_route";
 
+    const baseEta = 3 + (nextIdx % 4);
+    const delayMins = bus.delayMins ?? 0;
+
     batch.update(doc(db, "buses", bus.id), {
       lat: targetStop.lat,
       lng: targetStop.lng,
       currentStopIndex: nextIdx,
       nextStopId: upcomingStop.id,
       nextStopName: upcomingStop.name,
-      etaMinutes: 3 + (nextIdx % 4),
-      speedKmh: 26 + ((nextIdx * 5) % 16),
+      etaMinutes: baseEta + Math.round(delayMins / 2),
+      speedKmh:
+        bus.trafficAhead === "heavy_gridlock"
+          ? 12
+          : bus.trafficAhead === "moderate"
+            ? 24
+            : 28 + ((nextIdx * 5) % 14),
       batteryPercent: nextBattery,
       estimatedRangeKm: nextBattery * 2,
       activeStatus: nextStatus,

@@ -140,6 +140,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             isAnonymous: user.isAnonymous,
             breezeCardNumber: "BRZ-KHI-2026",
             breezeBalancePkr: 640,
+            weeklyRideCount: 8,
+            greenPoints: 145,
+            co2SavedKg: 11.2,
             createdAt: new Date().toISOString(),
           };
           await setDoc(userRef, defaultProfile);
@@ -194,6 +197,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             isAnonymous: true,
             breezeCardNumber: "BRZ-KHI-2026",
             breezeBalancePkr: 640,
+            weeklyRideCount: 8,
+            greenPoints: 145,
+            co2SavedKg: 11.2,
             createdAt: now,
             updatedAt: now,
           };

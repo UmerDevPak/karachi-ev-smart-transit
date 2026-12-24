@@ -10,11 +10,38 @@ import {
   Gauge,
   Navigation,
   Sun,
+  TrafficCone,
   Zap,
 } from "lucide-react";
 import { useBuses, useDepots } from "@/hooks/useTransitData";
 import { findNearestActiveDepots } from "@/lib/haversine";
-import { reserveChargerAndReroute } from "@/lib/transitActions";
+import { reserveChargerAndReroute, setBusTraffic } from "@/lib/transitActions";
+import {
+  BUS_WOMEN_SEATS_MAX,
+  type TrafficLevel,
+} from "@/types/transit";
+
+const TRAFFIC_CONTROLS: readonly {
+  level: TrafficLevel;
+  label: string;
+  activeStyle: string;
+}[] = [
+  {
+    level: "clear",
+    label: "Clear",
+    activeStyle: "border-emerald-400 bg-emerald-400 text-slate-950",
+  },
+  {
+    level: "moderate",
+    label: "Moderate +5m",
+    activeStyle: "border-amber-400 bg-amber-400 text-slate-950",
+  },
+  {
+    level: "heavy_gridlock",
+    label: "Heavy Gridlock +12m",
+    activeStyle: "border-rose-500 bg-rose-500 text-white",
+  },
+];
 
 export default function DriverCockpitPage() {
   const shouldReduceMotion = useReducedMotion();
@@ -56,6 +83,14 @@ export default function DriverCockpitPage() {
     }
   };
 
+  const handleTrafficUpdate = async (level: TrafficLevel) => {
+    if (!activeBus) return;
+    await setBusTraffic(activeBus.id, level);
+    setFeedback(
+      `Broadcasted traffic ahead for ${activeBus.fleetNumber}: ${level.replace("_", " ")}`
+    );
+  };
+
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 sm:px-6">
       <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/10 bg-slate-900/80 p-5">
@@ -64,7 +99,7 @@ export default function DriverCockpitPage() {
             PEOPLES BUS EV • HIGH-CONTRAST DRIVER COCKPIT
           </p>
           <h1 className="mt-1 text-2xl font-bold text-white">
-            Telemetry, Battery Guard &amp; Haversine Charger Routing
+            Telemetry, Traffic Broadcast &amp; Haversine Charger Routing
           </h1>
         </div>
 
@@ -105,7 +140,9 @@ export default function DriverCockpitPage() {
             <div>
               <h2 className="text-base font-extrabold text-rose-200">
                 CRITICAL LOW BATTERY (&lt;25%): {activeBus.fleetNumber} at{" "}
-                <span className="tabular-nums">{activeBus.batteryPercent}%</span>
+                <span className="tabular-nums">
+                  {activeBus.batteryPercent}%
+                </span>
               </h2>
               <p className="text-xs text-rose-200/80">
                 Estimated range {activeBus.estimatedRangeKm} km.{" "}
@@ -123,77 +160,138 @@ export default function DriverCockpitPage() {
 
       {feedback && (
         <div className="flex items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-4 py-3 text-xs font-medium text-emerald-200">
-          <CheckCircle2 className="h-4 w-4 text-emerald-400" aria-hidden="true" />
+          <CheckCircle2
+            className="h-4 w-4 text-emerald-400"
+            aria-hidden="true"
+          />
           <span>{feedback}</span>
         </div>
       )}
 
       {activeBus && (
-        <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-2xl border border-white/10 bg-slate-900 p-5">
-            <p className="flex items-center gap-1.5 text-xs text-slate-400">
-              <BatteryCharging className="h-4 w-4 text-emerald-400" aria-hidden="true" />
-              State of Charge
-            </p>
-            <p
-              className={`mt-2 tabular-nums text-4xl font-black ${
-                isLowBattery ? "text-rose-400" : "text-emerald-400"
-              }`}
-            >
-              {activeBus.batteryPercent}%
-            </p>
-            <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-slate-800">
-              <div
-                className={`h-full transition-all ${
-                  isLowBattery ? "bg-rose-500" : "bg-emerald-400"
+        <>
+          <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="rounded-2xl border border-white/10 bg-slate-900 p-5">
+              <p className="flex items-center gap-1.5 text-xs text-slate-400">
+                <BatteryCharging
+                  className="h-4 w-4 text-emerald-400"
+                  aria-hidden="true"
+                />
+                State of Charge
+              </p>
+              <p
+                className={`mt-2 tabular-nums text-4xl font-black ${
+                  isLowBattery ? "text-rose-400" : "text-emerald-400"
                 }`}
-                style={{ width: `${activeBus.batteryPercent}%` }}
-              />
+              >
+                {activeBus.batteryPercent}%
+              </p>
+              <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-slate-800">
+                <div
+                  className={`h-full transition-all ${
+                    isLowBattery ? "bg-rose-500" : "bg-emerald-400"
+                  }`}
+                  style={{ width: `${activeBus.batteryPercent}%` }}
+                />
+              </div>
             </div>
-          </div>
 
-          <div className="rounded-2xl border border-white/10 bg-slate-900 p-5">
-            <p className="flex items-center gap-1.5 text-xs text-slate-400">
-              <Compass className="h-4 w-4 text-sky-400" aria-hidden="true" />
-              Estimated Range
-            </p>
-            <p className="mt-2 tabular-nums text-4xl font-black text-white">
-              {activeBus.estimatedRangeKm}{" "}
-              <span className="text-lg font-medium text-slate-400">km</span>
-            </p>
-            <p className="mt-2 font-mono text-xs text-slate-400">
-              Route {activeBus.routeId} • {activeBus.driverName}
-            </p>
-          </div>
+            <div className="rounded-2xl border border-white/10 bg-slate-900 p-5">
+              <p className="flex items-center gap-1.5 text-xs text-slate-400">
+                <Compass
+                  className="h-4 w-4 text-sky-400"
+                  aria-hidden="true"
+                />
+                Estimated Range
+              </p>
+              <p className="mt-2 tabular-nums text-4xl font-black text-white">
+                {activeBus.estimatedRangeKm}{" "}
+                <span className="text-lg font-medium text-slate-400">km</span>
+              </p>
+              <p className="mt-2 font-mono text-xs text-slate-400">
+                Route {activeBus.routeId} • {activeBus.driverName}
+              </p>
+            </div>
 
-          <div className="rounded-2xl border border-white/10 bg-slate-900 p-5">
-            <p className="flex items-center gap-1.5 text-xs text-slate-400">
-              <Gauge className="h-4 w-4 text-amber-400" aria-hidden="true" />
-              Speed &amp; Load
-            </p>
-            <p className="mt-2 tabular-nums text-4xl font-black text-white">
-              {activeBus.speedKmh}{" "}
-              <span className="text-lg font-medium text-slate-400">km/h</span>
-            </p>
-            <p className="mt-2 text-xs text-slate-300">
-              Crowd: {activeBus.crowdStatus.replace("_", " ")} (
-              {activeBus.passengerCount}/{activeBus.capacity})
-            </p>
-          </div>
+            <div className="rounded-2xl border border-white/10 bg-slate-900 p-5">
+              <p className="flex items-center gap-1.5 text-xs text-slate-400">
+                <Gauge className="h-4 w-4 text-amber-400" aria-hidden="true" />
+                Speed &amp; Exact Load
+              </p>
+              <p className="mt-2 tabular-nums text-4xl font-black text-white">
+                {activeBus.speedKmh}{" "}
+                <span className="text-lg font-medium text-slate-400">km/h</span>
+              </p>
+              <p className="mt-2 tabular-nums text-xs text-slate-300">
+                {activeBus.passengerCount}/{activeBus.capacity} onboard • Women:{" "}
+                <span className="text-pink-300">
+                  {activeBus.womenSeatsAvailable ?? 0}/{BUS_WOMEN_SEATS_MAX}
+                </span>
+              </p>
+            </div>
 
-          <div className="rounded-2xl border border-white/10 bg-slate-900 p-5">
-            <p className="flex items-center gap-1.5 text-xs text-slate-400">
-              <Navigation className="h-4 w-4 text-emerald-400" aria-hidden="true" />
-              Next Stop Progression
-            </p>
-            <p className="mt-2 text-xl font-bold text-white">
-              {activeBus.nextStopName}
-            </p>
-            <p className="mt-2 font-mono text-xs text-emerald-300">
-              ETA {activeBus.etaMinutes} min • Stop #{activeBus.currentStopIndex + 1}
-            </p>
-          </div>
-        </section>
+            <div className="rounded-2xl border border-white/10 bg-slate-900 p-5">
+              <p className="flex items-center gap-1.5 text-xs text-slate-400">
+                <Navigation
+                  className="h-4 w-4 text-emerald-400"
+                  aria-hidden="true"
+                />
+                Next Stop &amp; Delay
+              </p>
+              <p className="mt-2 text-xl font-bold text-white">
+                {activeBus.nextStopName}
+              </p>
+              <p className="mt-2 font-mono text-xs text-emerald-300">
+                ETA {activeBus.etaMinutes} min
+                {(activeBus.delayMins ?? 0) > 0
+                  ? ` (+${activeBus.delayMins}m traffic)`
+                  : " (On Time)"}
+              </p>
+            </div>
+          </section>
+
+          <section className="rounded-2xl border border-white/10 bg-slate-900/85 p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="flex items-center gap-2 text-sm font-bold text-white">
+                  <TrafficCone
+                    className="h-4 w-4 text-amber-400"
+                    aria-hidden="true"
+                  />
+                  1-Tap Traffic Ahead Broadcast ({activeBus.fleetNumber})
+                </h2>
+                <p className="text-xs text-slate-400">
+                  Updates live map warning segments and Commuter ETAs across
+                  Karachi in &lt;1.5s.
+                </p>
+              </div>
+              <span className="rounded-lg border border-white/10 bg-slate-950 px-2.5 py-1 font-mono text-xs text-slate-200">
+                Current: {activeBus.trafficAhead ?? "clear"} (+
+                {activeBus.delayMins ?? 0}m)
+              </span>
+            </div>
+
+            <div className="mt-4 grid gap-2.5 sm:grid-cols-3">
+              {TRAFFIC_CONTROLS.map((ctrl) => {
+                const isActive = (activeBus.trafficAhead ?? "clear") === ctrl.level;
+                return (
+                  <button
+                    key={ctrl.level}
+                    type="button"
+                    onClick={() => void handleTrafficUpdate(ctrl.level)}
+                    className={`rounded-xl border py-3 text-xs font-extrabold transition active:scale-[0.97] ${
+                      isActive
+                        ? ctrl.activeStyle
+                        : "border-white/10 bg-slate-950 text-slate-300 hover:border-white/25"
+                    }`}
+                  >
+                    {ctrl.label}
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        </>
       )}
 
       <section className="rounded-2xl border border-white/10 bg-slate-900/85 p-5">
@@ -216,7 +314,8 @@ export default function DriverCockpitPage() {
 
         <div className="grid gap-3 md:grid-cols-2">
           {rankedDepots.map((item) => {
-            const { depot, distanceKm, isSolarBackup, recommended, reason } = item;
+            const { depot, distanceKm, isSolarBackup, recommended, reason } =
+              item;
             return (
               <div
                 key={depot.id}

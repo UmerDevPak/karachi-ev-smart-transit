@@ -135,6 +135,8 @@ export const SEED_ROUTES: TransitRoute[] = [
     headwayMinutes: 10,
     isActive: true,
     colorHex: "#38bdf8",
+    detourNotice:
+      "Red Line BRT construction bottlenecks along University Rd / Hasan Square.",
     stops: [
       {
         id: "ev3-cp5",
@@ -215,7 +217,9 @@ export const SEED_ROUTES: TransitRoute[] = [
   },
 ];
 
-export function createSeedBuses(nowIso = new Date().toISOString()): BusTelemetry[] {
+export function createSeedBuses(
+  nowIso = new Date().toISOString()
+): BusTelemetry[] {
   return [
     {
       id: "EV-1-01",
@@ -229,8 +233,11 @@ export function createSeedBuses(nowIso = new Date().toISOString()): BusTelemetry
       batteryPercent: 18,
       estimatedRangeKm: 36,
       crowdStatus: "standing",
-      passengerCount: 31,
-      capacity: 45,
+      passengerCount: 46,
+      capacity: 60,
+      womenSeatsAvailable: 3,
+      trafficAhead: "moderate",
+      delayMins: 5,
       currentStopIndex: 5,
       nextStopId: "ev1-nursery",
       nextStopName: "Nursery",
@@ -253,8 +260,11 @@ export function createSeedBuses(nowIso = new Date().toISOString()): BusTelemetry
       batteryPercent: 74,
       estimatedRangeKm: 148,
       crowdStatus: "seats_available",
-      passengerCount: 16,
-      capacity: 45,
+      passengerCount: 24,
+      capacity: 60,
+      womenSeatsAvailable: 8,
+      trafficAhead: "clear",
+      delayMins: 0,
       currentStopIndex: 4,
       nextStopId: "ev1-karsaz",
       nextStopName: "Karsaz",
@@ -273,16 +283,19 @@ export function createSeedBuses(nowIso = new Date().toISOString()): BusTelemetry
       lat: 24.9182,
       lng: 67.0978,
       headingDeg: 230,
-      speedKmh: 33,
+      speedKmh: 18,
       batteryPercent: 62,
       estimatedRangeKm: 124,
       crowdStatus: "standing",
-      passengerCount: 33,
-      capacity: 45,
+      passengerCount: 49,
+      capacity: 60,
+      womenSeatsAvailable: 2,
+      trafficAhead: "heavy_gridlock",
+      delayMins: 12,
       currentStopIndex: 2,
       nextStopId: "ev3-gulshan",
       nextStopName: "Gulshan Chowrangi",
-      etaMinutes: 3,
+      etaMinutes: 9,
       activeStatus: "on_route",
       isHybridFallback: false,
       assignedDepotId: null,
@@ -297,16 +310,19 @@ export function createSeedBuses(nowIso = new Date().toISOString()): BusTelemetry
       lat: 24.8998,
       lng: 67.0772,
       headingDeg: 222,
-      speedKmh: 24,
+      speedKmh: 22,
       batteryPercent: 22,
       estimatedRangeKm: 44,
       crowdStatus: "full",
-      passengerCount: 44,
-      capacity: 45,
+      passengerCount: 58,
+      capacity: 60,
+      womenSeatsAvailable: 0,
+      trafficAhead: "moderate",
+      delayMins: 5,
       currentStopIndex: 4,
       nextStopId: "ev3-pib",
       nextStopName: "PIB Colony",
-      etaMinutes: 4,
+      etaMinutes: 6,
       activeStatus: "on_route",
       isHybridFallback: false,
       assignedDepotId: null,
@@ -316,7 +332,9 @@ export function createSeedBuses(nowIso = new Date().toISOString()): BusTelemetry
   ];
 }
 
-export function createSeedDepots(nowIso = new Date().toISOString()): ChargingDepot[] {
+export function createSeedDepots(
+  nowIso = new Date().toISOString()
+): ChargingDepot[] {
   return [
     {
       id: "mehran-depot",
@@ -450,13 +468,12 @@ export async function resetDemoFirestore(): Promise<void> {
   for (const depot of createSeedDepots(nowIso)) {
     batch.set(doc(db, "chargingDepots", depot.id), depot);
   }
+
   const sampleTickets = createSeedTickets(uid, nowIso);
   const existingTicketSnaps = await Promise.all(
     sampleTickets.map((t) => getDoc(doc(db, "tickets", t.id)))
   );
   sampleTickets.forEach((ticket, idx) => {
-    // Tickets enforce immutable `conductorUid` and `issuedAt` in firestore.rules,
-    // so only create baseline demo tickets when missing.
     if (!existingTicketSnaps[idx]?.exists()) {
       batch.set(doc(db, "tickets", ticket.id), ticket);
     }
@@ -466,8 +483,8 @@ export async function resetDemoFirestore(): Promise<void> {
 }
 
 /**
- * Seeds Firestore once if `buses` or `chargingDepots` are empty.
- * Guarded by an in-flight singleton promise so parallel hooks do not race.
+ * Seeds Firestore once if `buses`, `chargingDepots`, or `routes` are empty.
+ * Also upgrades older seeded bus docs missing `trafficAhead`/`womenSeatsAvailable`.
  */
 export async function seedIfEmpty(): Promise<void> {
   if (!auth.currentUser) return;
@@ -481,7 +498,13 @@ export async function seedIfEmpty(): Promise<void> {
         getDocs(query(collection(db, "routes"), limit(1))),
       ]);
 
-      if (busesSnap.empty || depotsSnap.empty || routesSnap.empty) {
+      const firstBus = busesSnap.docs[0]?.data() as Partial<BusTelemetry> | undefined;
+      const needsUpgrade =
+        !firstBus ||
+        typeof firstBus.womenSeatsAvailable !== "number" ||
+        typeof firstBus.trafficAhead !== "string";
+
+      if (busesSnap.empty || depotsSnap.empty || routesSnap.empty || needsUpgrade) {
         await resetDemoFirestore();
       }
     } finally {

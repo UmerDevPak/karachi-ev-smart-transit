@@ -2,20 +2,30 @@
 
 import React, { useMemo, useState } from "react";
 import {
+  Award,
   Banknote,
   CheckCircle2,
   CreditCard,
   QrCode,
   Receipt,
+  UserMinus,
   Users,
 } from "lucide-react";
+import { useAuth } from "@/context/AuthContext";
 import { useBuses, useRoutes, useTickets } from "@/hooks/useTransitData";
 import { calculateSmtaFarePkr } from "@/lib/haversine";
-import { issueTicket, updateBusCrowdStatus } from "@/lib/transitActions";
-import type {
-  CrowdStatus,
-  FareAmountPKR,
-  PaymentMethod,
+import {
+  decrementBusPassenger,
+  issueTicket,
+  updateBusCrowdStatus,
+} from "@/lib/transitActions";
+import {
+  BUS_SEATED_CAPACITY,
+  BUS_WOMEN_SEATS_MAX,
+  WEEKLY_FARE_CAP_RIDES,
+  type CrowdStatus,
+  type FareAmountPKR,
+  type PaymentMethod,
 } from "@/types/transit";
 
 const CROWD_OPTIONS: readonly {
@@ -25,17 +35,17 @@ const CROWD_OPTIONS: readonly {
 }[] = [
   {
     status: "seats_available",
-    label: "Seats Available",
+    label: "Seats (<40)",
     activeClass: "border-emerald-400 bg-emerald-400 text-slate-950",
   },
   {
     status: "standing",
-    label: "Standing",
+    label: "Standing (40-57)",
     activeClass: "border-amber-400 bg-amber-400 text-slate-950",
   },
   {
     status: "full",
-    label: "Full",
+    label: "Full (58+)",
     activeClass: "border-rose-500 bg-rose-500 text-white",
   },
 ];
@@ -49,24 +59,25 @@ const PAYMENT_OPTIONS: readonly {
   {
     method: "Cash",
     label: "Cash",
-    sublabel: "Instant digital log",
+    sublabel: "+1 Passenger & Log",
     icon: Banknote,
   },
   {
     method: "QR_Wallet",
     label: "QR_Wallet",
-    sublabel: "Commuter wallet debit",
+    sublabel: "+1 Passenger & Points",
     icon: QrCode,
   },
   {
     method: "Breeze_Card_Tap",
     label: "Breeze_Card_Tap",
-    sublabel: "Green Line NFC bridge",
+    sublabel: "NFC + Fare Cap Credit",
     icon: CreditCard,
   },
 ];
 
 export default function ConductorPosPage() {
+  const { profile } = useAuth();
   const { data: buses } = useBuses();
   const { data: routes } = useRoutes();
   const { data: tickets } = useTickets(30);
@@ -77,7 +88,9 @@ export default function ConductorPosPage() {
   const [quickFareOverride, setQuickFareOverride] =
     useState<FareAmountPKR | null>(null);
   const [breezeCardId, setBreezeCardId] = useState<string>("BRZ-KHI-2026");
+  const [isOffPeak, setIsOffPeak] = useState<boolean>(true);
   const [issuing, setIssuing] = useState<PaymentMethod | null>(null);
+  const [exiting, setExiting] = useState<boolean>(false);
   const [toast, setToast] = useState<string | null>(null);
 
   const activeBus = useMemo(
@@ -91,8 +104,7 @@ export default function ConductorPosPage() {
   );
 
   const stops = activeRoute?.stops ?? [];
-  const originStop =
-    stops.find((s) => s.id === fromStopId) ?? stops[0];
+  const originStop = stops.find((s) => s.id === fromStopId) ?? stops[0];
   const destStop =
     stops.find((s) => s.id === toStopId) ?? stops[stops.length - 1];
 
@@ -108,6 +120,12 @@ export default function ConductorPosPage() {
           : 10;
 
   const lockedFarePkr = quickFareOverride ?? calculateSmtaFarePkr(distanceKm);
+
+  const weeklyRideCount = profile?.weeklyRideCount ?? 8;
+  const fareCapUnlocked = weeklyRideCount >= WEEKLY_FARE_CAP_RIDES;
+  const effectiveFareDisplay = fareCapUnlocked
+    ? lockedFarePkr / 2
+    : lockedFarePkr;
 
   const totals = useMemo(() => {
     let totalPkr = 0;
@@ -139,14 +157,31 @@ export default function ConductorPosPage() {
         distanceKm,
         paymentMethod: method,
         breezeCardId: method === "Breeze_Card_Tap" ? breezeCardId : undefined,
+        isOffPeak,
       });
       setToast(
-        `Issued Rs. ${tkt.farePkr} (${tkt.paymentMethod}) • ${tkt.originStopName} → ${tkt.destinationStopName}`
+        `Issued Rs. ${tkt.farePkr} (${tkt.paymentMethod}) • +1 Passenger & +${isOffPeak ? 25 : 15} GreenPoints synced!`
       );
     } catch (err) {
       setToast(err instanceof Error ? err.message : "Ticket issuance failed.");
     } finally {
       setIssuing(null);
+    }
+  };
+
+  const handlePassengerExit = async () => {
+    if (!activeBus) return;
+    setExiting(true);
+    setToast(null);
+    try {
+      await decrementBusPassenger(activeBus.id);
+      setToast(
+        `-1 Passenger Exit recorded on ${activeBus.fleetNumber} (crowdStatus auto-synced).`
+      );
+    } catch (err) {
+      setToast(err instanceof Error ? err.message : "Failed to update count.");
+    } finally {
+      setExiting(false);
     }
   };
 
@@ -164,7 +199,7 @@ export default function ConductorPosPage() {
             CONDUCTOR RAPID POS &amp; BREEZE CARD BRIDGE
           </p>
           <h1 className="mt-1 text-2xl font-bold text-white">
-            Thumb-First Ticketing &amp; Live Crowd Sync
+            Thumb-First Ticketing, Exact Load &amp; GreenMiles Perks
           </h1>
         </div>
 
@@ -184,7 +219,7 @@ export default function ConductorPosPage() {
                   : "border-white/10 bg-slate-950 text-slate-300 hover:text-white"
               }`}
             >
-              {b.fleetNumber} ({b.routeId})
+              {b.fleetNumber} ({b.passengerCount}/{b.capacity})
             </button>
           ))}
         </div>
@@ -192,7 +227,10 @@ export default function ConductorPosPage() {
 
       {toast && (
         <div className="flex items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-4 py-3 text-xs font-medium text-emerald-200">
-          <CheckCircle2 className="h-4 w-4 text-emerald-400" aria-hidden="true" />
+          <CheckCircle2
+            className="h-4 w-4 text-emerald-400"
+            aria-hidden="true"
+          />
           <span>{toast}</span>
         </div>
       )}
@@ -200,13 +238,20 @@ export default function ConductorPosPage() {
       <div className="grid gap-6 lg:grid-cols-12">
         <section className="space-y-5 lg:col-span-7">
           <div className="rounded-2xl border border-white/10 bg-slate-900/85 p-5">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-sm font-bold text-white">
                 1. Stop-to-Stop Fare Lock ({activeRoute?.code ?? "EV-1"})
               </h2>
-              <span className="tabular-nums rounded-xl bg-emerald-400/20 px-3 py-1 font-mono text-sm font-extrabold text-emerald-300">
-                Rs. {lockedFarePkr} ({distanceKm} km)
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="tabular-nums rounded-xl bg-emerald-400/20 px-3 py-1 font-mono text-sm font-extrabold text-emerald-300">
+                  Rs. {effectiveFareDisplay} ({distanceKm} km)
+                </span>
+                {fareCapUnlocked && (
+                  <span className="rounded-lg bg-sky-400/20 px-2 py-1 font-mono text-[10px] font-bold text-sky-300">
+                    50% LOYALTY
+                  </span>
+                )}
+              </div>
             </div>
 
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -272,9 +317,9 @@ export default function ConductorPosPage() {
               </button>
             </div>
 
-            <div className="mt-4">
-              <label className="block text-xs text-slate-400">
-                Breeze Card Tap ID (for NFC bridge)
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+              <label className="min-w-[200px] flex-1 text-xs text-slate-400">
+                Breeze Card Tap ID (NFC bridge)
                 <input
                   type="text"
                   value={breezeCardId}
@@ -282,6 +327,18 @@ export default function ConductorPosPage() {
                   className="mt-1 w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 font-mono text-xs text-white focus:border-sky-400 focus:outline-none"
                 />
               </label>
+
+              <button
+                type="button"
+                onClick={() => setIsOffPeak((prev) => !prev)}
+                className={`mt-4 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                  isOffPeak
+                    ? "border-emerald-400/50 bg-emerald-500/15 text-emerald-300"
+                    : "border-white/10 bg-slate-950 text-slate-400"
+                }`}
+              >
+                {isOffPeak ? "Off-Peak Bonus (+25 pts)" : "Peak Hours (+15 pts)"}
+              </button>
             </div>
 
             <div className="mt-4 grid gap-3 sm:grid-cols-3">
@@ -295,9 +352,14 @@ export default function ConductorPosPage() {
                     onClick={() => handleIssue(opt.method)}
                     className="flex flex-col items-start gap-2 rounded-2xl border border-white/15 bg-slate-950 p-4 text-left transition hover:border-emerald-400 hover:bg-slate-800 active:scale-[0.97] disabled:opacity-50"
                   >
-                    <Icon className="h-5 w-5 text-emerald-400" aria-hidden="true" />
+                    <Icon
+                      className="h-5 w-5 text-emerald-400"
+                      aria-hidden="true"
+                    />
                     <div>
-                      <p className="text-sm font-bold text-white">{opt.label}</p>
+                      <p className="text-sm font-bold text-white">
+                        {opt.label}
+                      </p>
                       <p className="text-[11px] text-slate-400">
                         {issuing === opt.method ? "Syncing..." : opt.sublabel}
                       </p>
@@ -309,14 +371,42 @@ export default function ConductorPosPage() {
           </div>
 
           <div className="rounded-2xl border border-white/10 bg-slate-900/85 p-5">
-            <h2 className="flex items-center gap-2 text-sm font-bold text-white">
-              <Users className="h-4 w-4 text-amber-400" aria-hidden="true" />
-              2. Live Crowd Capacity Toggle ({activeBus?.fleetNumber ?? "Bus"})
-            </h2>
-            <p className="mt-1 text-xs text-slate-400">
-              Updates `buses/{activeBus?.id}` instantaneously on the Commuter
-              map.
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="flex items-center gap-2 text-sm font-bold text-white">
+                  <Users
+                    className="h-4 w-4 text-amber-400"
+                    aria-hidden="true"
+                  />
+                  2. Exact Passenger Count &amp; Crowd Sync (
+                  {activeBus?.fleetNumber ?? "Bus"})
+                </h2>
+                <p className="mt-1 tabular-nums text-xs text-slate-300">
+                  Onboard:{" "}
+                  <strong className="text-white">
+                    {activeBus?.passengerCount ?? 0}/{activeBus?.capacity ?? 60}
+                  </strong>{" "}
+                  ({Math.max(0, BUS_SEATED_CAPACITY - (activeBus?.passengerCount ?? 0))}{" "}
+                  seats left) • Women Seats:{" "}
+                  <strong className="text-pink-300">
+                    {activeBus?.womenSeatsAvailable ?? 0}/{BUS_WOMEN_SEATS_MAX}
+                  </strong>
+                </p>
+              </div>
+
+              <button
+                type="button"
+                disabled={
+                  exiting || !activeBus || (activeBus.passengerCount ?? 0) <= 0
+                }
+                onClick={handlePassengerExit}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/40 bg-rose-500/15 px-3.5 py-2 text-xs font-bold text-rose-200 transition hover:bg-rose-500/25 active:scale-[0.97] disabled:opacity-40"
+              >
+                <UserMinus className="h-4 w-4" aria-hidden="true" />
+                <span>-1 Passenger Exit</span>
+              </button>
+            </div>
+
             <div className="mt-3 grid grid-cols-3 gap-2.5">
               {CROWD_OPTIONS.map((opt) => {
                 const isActive = activeBus?.crowdStatus === opt.status;
@@ -326,7 +416,7 @@ export default function ConductorPosPage() {
                     type="button"
                     disabled={!activeBus}
                     onClick={() => handleCrowdToggle(opt.status)}
-                    className={`rounded-2xl border py-4 text-xs font-extrabold transition active:scale-[0.97] sm:text-sm ${
+                    className={`rounded-2xl border py-3.5 text-xs font-extrabold transition active:scale-[0.97] ${
                       isActive
                         ? opt.activeClass
                         : "border-white/10 bg-slate-950 text-slate-300 hover:border-white/25"
@@ -341,6 +431,23 @@ export default function ConductorPosPage() {
         </section>
 
         <aside className="space-y-4 lg:col-span-5">
+          <div className="rounded-2xl border border-emerald-500/25 bg-emerald-500/10 p-4">
+            <div className="flex items-center justify-between text-xs">
+              <span className="flex items-center gap-1.5 font-bold text-emerald-300">
+                <Award className="h-4 w-4" aria-hidden="true" />
+                OMNY-Style 10-Ride Weekly Fare Cap
+              </span>
+              <span className="tabular-nums font-mono font-bold text-white">
+                {weeklyRideCount}/{WEEKLY_FARE_CAP_RIDES}
+              </span>
+            </div>
+            <p className="mt-1 text-[11px] text-slate-300">
+              {fareCapUnlocked
+                ? "50% Student/Regular Loyalty Discount active for Ride #11+!"
+                : `${WEEKLY_FARE_CAP_RIDES - weeklyRideCount} more rides to unlock 50% Loyalty Discount.`}
+            </p>
+          </div>
+
           <div className="grid grid-cols-3 gap-3">
             <div className="rounded-2xl border border-white/10 bg-slate-900 p-4">
               <p className="text-[11px] text-slate-400">Tickets</p>
@@ -364,10 +471,13 @@ export default function ConductorPosPage() {
 
           <div className="rounded-2xl border border-white/10 bg-slate-900/85 p-4">
             <h2 className="mb-3 flex items-center gap-2 text-sm font-bold text-white">
-              <Receipt className="h-4 w-4 text-emerald-400" aria-hidden="true" />
+              <Receipt
+                className="h-4 w-4 text-emerald-400"
+                aria-hidden="true"
+              />
               Live Ticket Feed
             </h2>
-            <div className="max-h-[380px] space-y-2 overflow-y-auto pr-1">
+            <div className="max-h-[340px] space-y-2 overflow-y-auto pr-1">
               {tickets.map((t) => (
                 <div
                   key={t.id}

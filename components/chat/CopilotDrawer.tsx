@@ -13,6 +13,7 @@ import {
 import type {
   BusTelemetry,
   ChargingDepot,
+  CommuterPerksContext,
   CopilotChatResponse,
   TransitRoute,
 } from "@/types/transit";
@@ -25,21 +26,24 @@ interface ChatMessage {
 }
 
 const QUICK_PROMPTS = [
-  "Karsaz se Clifton EV-1 mein seat hai aur kiraya kitna hai?",
-  "Mehran Depot pe bijli hai ya Solar Backup chal raha hai?",
-  "Safoora se Numaish EV-3 pe Breeze Card chalega?",
+  "Karsaz se Clifton EV-1 mein kitni seats aur women seats khali hain?",
+  "University Rd pe EV-3 ka traffic delay aur Red Line BRT kab complete hoga?",
+  "Green Line Phase 2 aur Yellow Line Jam Sadiq Bridge ka latest status kya hai?",
+  "Mera weekly fare cap aur GreenMiles discount kitne rides pe unlock hoga?",
 ] as const;
 
 interface CopilotDrawerProps {
   buses: BusTelemetry[];
   routes: TransitRoute[];
   chargingDepots: ChargingDepot[];
+  commuterPerks?: CommuterPerksContext;
 }
 
 export default function CopilotDrawer({
   buses,
   routes,
   chargingDepots,
+  commuterPerks,
 }: CopilotDrawerProps) {
   const shouldReduceMotion = useReducedMotion();
   const [open, setOpen] = useState(false);
@@ -49,7 +53,7 @@ export default function CopilotDrawer({
     {
       id: "welcome",
       role: "assistant",
-      text: "Assalam-o-Alaikum! Main Karachi EV Transit Copilot hoon. Route EV-1, EV-3, seat availability, Rs. 80/120 kiraya, ya Mehran Depot charging ke baare mein Roman Urdu ya English mein poochein.",
+      text: "Assalam-o-Alaikum! Main Karachi EV Transit Copilot hoon. Live passenger count, women seats, traffic delays, GreenMiles 50% fare cap, ya Green/Red/Yellow Line BRT construction status ke baare mein Roman Urdu ya English mein poochein.",
     },
   ]);
 
@@ -84,6 +88,7 @@ export default function CopilotDrawer({
           buses,
           routes,
           chargingDepots,
+          commuterPerks,
         }),
       });
 
@@ -170,7 +175,7 @@ export default function CopilotDrawer({
                       Roman Urdu &amp; English Copilot
                     </h2>
                     <p className="text-[11px] text-slate-400">
-                      Grounded in live Firestore telemetry
+                      Live Telemetry + Dec 2026 BRT Tracker + Perks
                     </p>
                   </div>
                 </div>
@@ -237,7 +242,7 @@ export default function CopilotDrawer({
                       className="h-3.5 w-3.5 animate-spin text-emerald-400"
                       aria-hidden="true"
                     />
-                    <span>Checking live EV-1 / EV-3 telemetry...</span>
+                    <span>Checking live EV-1 / EV-3 &amp; BRT status...</span>
                   </div>
                 )}
               </div>

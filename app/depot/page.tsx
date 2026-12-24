@@ -10,22 +10,46 @@ import {
   RotateCcw,
   ShieldAlert,
   Sun,
+  TrafficCone,
   Zap,
 } from "lucide-react";
 import { useBuses, useDepots, useRoutes } from "@/hooks/useTransitData";
 import { resetDemoFirestore } from "@/lib/seedData";
 import {
   setBusBattery,
+  setBusTraffic,
   setDepotPowerSource,
   stepBusesAlongRoutes,
   toggleHybridFallback,
 } from "@/lib/transitActions";
-import type { DepotPowerSource } from "@/types/transit";
+import type { DepotPowerSource, TrafficLevel } from "@/types/transit";
 
 const POWER_SOURCES: readonly DepotPowerSource[] = [
   "KE_Grid",
   "Solar_Backup",
   "Offline",
+];
+
+const TRAFFIC_OPTIONS: readonly {
+  level: TrafficLevel;
+  label: string;
+  activeStyle: string;
+}[] = [
+  {
+    level: "clear",
+    label: "Clear",
+    activeStyle: "border-emerald-400 bg-emerald-400 text-slate-950",
+  },
+  {
+    level: "moderate",
+    label: "Mod +5m",
+    activeStyle: "border-amber-400 bg-amber-400 text-slate-950",
+  },
+  {
+    level: "heavy_gridlock",
+    label: "Gridlock +12m",
+    activeStyle: "border-rose-500 bg-rose-500 text-white",
+  },
 ];
 
 export default function DepotAdminSimulatorPage() {
@@ -77,7 +101,7 @@ export default function DepotAdminSimulatorPage() {
             DEPOT ADMIN &amp; LIVE JUDGE SIMULATOR
           </p>
           <h1 className="mt-1 text-2xl font-bold text-white">
-            Mehran Depot Outage, 1500ms GPS Loop &amp; Fleet Control
+            Mehran Depot Outage, Traffic &amp; 1500ms GPS Control
           </h1>
         </div>
 
@@ -121,7 +145,10 @@ export default function DepotAdminSimulatorPage() {
 
       {statusMsg && (
         <div className="flex items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-4 py-3 text-xs font-medium text-emerald-200">
-          <CheckCircle2 className="h-4 w-4 text-emerald-400" aria-hidden="true" />
+          <CheckCircle2
+            className="h-4 w-4 text-emerald-400"
+            aria-hidden="true"
+          />
           <span>{statusMsg}</span>
         </div>
       )}
@@ -184,7 +211,10 @@ export default function DepotAdminSimulatorPage() {
                         <Sun className="h-3.5 w-3.5" aria-hidden="true" />
                       )}
                       {source === "Offline" && (
-                        <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
+                        <ShieldAlert
+                          className="h-3.5 w-3.5"
+                          aria-hidden="true"
+                        />
                       )}
                       {source === "KE_Grid" && (
                         <Zap className="h-3.5 w-3.5" aria-hidden="true" />
@@ -202,7 +232,7 @@ export default function DepotAdminSimulatorPage() {
       <section className="space-y-3">
         <h2 className="flex items-center gap-2 text-sm font-bold text-white">
           <Bus className="h-4 w-4 text-emerald-400" aria-hidden="true" />
-          Live Fleet Battery Drain &amp; Hybrid Fallback Dispatch
+          Live Fleet Battery, Traffic Ahead &amp; Hybrid Fallback Dispatch
         </h2>
 
         <div className="grid gap-4 md:grid-cols-2">
@@ -221,6 +251,9 @@ export default function DepotAdminSimulatorPage() {
                       </span>
                       <span className="rounded-md bg-white/10 px-2 py-0.5 font-mono text-xs text-slate-200">
                         {bus.routeId}
+                      </span>
+                      <span className="rounded-md bg-slate-950 px-2 py-0.5 font-mono text-[11px] text-slate-300">
+                        {bus.passengerCount}/{bus.capacity} pax
                       </span>
                     </div>
                     <p className="mt-1 text-xs text-slate-400">
@@ -254,9 +287,36 @@ export default function DepotAdminSimulatorPage() {
                   />
                 </label>
 
+                <div className="mt-3">
+                  <p className="mb-1.5 flex items-center gap-1 text-[11px] font-medium text-slate-400">
+                    <TrafficCone className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" />
+                    Traffic Ahead Simulator
+                  </p>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {TRAFFIC_OPTIONS.map((opt) => {
+                      const isActive = (bus.trafficAhead ?? "clear") === opt.level;
+                      return (
+                        <button
+                          key={opt.level}
+                          type="button"
+                          onClick={() => void setBusTraffic(bus.id, opt.level)}
+                          className={`rounded-lg border py-1.5 text-[11px] font-bold transition active:scale-[0.97] ${
+                            isActive
+                              ? opt.activeStyle
+                              : "border-white/10 bg-slate-950 text-slate-300 hover:border-white/25"
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
                 <div className="mt-4 flex items-center justify-between gap-2">
                   <span className="text-xs text-slate-400">
-                    Range: {bus.estimatedRangeKm} km
+                    Range: {bus.estimatedRangeKm} km • Women:{" "}
+                    {bus.womenSeatsAvailable ?? 0}/12
                   </span>
                   <button
                     type="button"
@@ -270,8 +330,8 @@ export default function DepotAdminSimulatorPage() {
                     }`}
                   >
                     {bus.isHybridFallback
-                      ? "Hybrid Fallback Active (Revert)"
-                      : "Dispatch Hybrid Fallback Bus"}
+                      ? "Hybrid Fallback Active"
+                      : "Dispatch Hybrid Fallback"}
                   </button>
                 </div>
               </div>

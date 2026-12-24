@@ -1,7 +1,9 @@
 import { GoogleGenAI } from "@google/genai";
+import { KARACHI_BRT_CORRIDORS } from "@/lib/brtConstructionData";
 import type {
   BusTelemetry,
   ChargingDepot,
+  CommuterPerksContext,
   CopilotChatRequest,
   TransitRoute,
 } from "@/types/transit";
@@ -13,7 +15,8 @@ const DEFAULT_GCP_LOCATION = "global";
 function buildSystemInstruction(
   buses: BusTelemetry[],
   routes: TransitRoute[],
-  chargingDepots: ChargingDepot[]
+  chargingDepots: ChargingDepot[],
+  commuterPerks?: CommuterPerksContext
 ): string {
   const compactContext = {
     routes: routes.map((r) => ({
@@ -37,13 +40,17 @@ function buildSystemInstruction(
       routeId: b.routeId,
       activeStatus: b.activeStatus,
       crowdStatus: b.crowdStatus,
+      passengerCount: b.passengerCount,
+      capacity: b.capacity,
+      seatedAvailable: Math.max(0, 40 - b.passengerCount),
+      womenSeatsAvailable: b.womenSeatsAvailable ?? 0,
+      trafficAhead: b.trafficAhead ?? "clear",
+      delayMins: b.delayMins ?? 0,
       batteryPercent: b.batteryPercent,
       estimatedRangeKm: b.estimatedRangeKm,
       isHybridFallback: Boolean(b.isHybridFallback),
       nextStopName: b.nextStopName,
       etaMinutes: b.etaMinutes,
-      passengerCount: b.passengerCount,
-      capacity: b.capacity,
       speedKmh: b.speedKmh,
     })),
     chargingDepots: chargingDepots.map((d) => ({
@@ -56,6 +63,13 @@ function buildSystemInstruction(
       solarReservePct: d.solarReservePct,
       loadSheddingWindow: d.loadSheddingWindow ?? null,
     })),
+    commuterPerks: commuterPerks ?? {
+      weeklyRideCount: 8,
+      greenPoints: 145,
+      co2SavedKg: 11.2,
+      fareCapUnlocked: false,
+    },
+    brtConstructionDec2026: KARACHI_BRT_CORRIDORS,
   };
 
   return [
@@ -65,7 +79,9 @@ function buildSystemInstruction(
     "- Primary demo routes: EV-1 (Malir Cantt - Dolmen Mall Clifton) and EV-3 (Malir Cantt Check Post 5 - Numaish).",
     "- Official SMTA EV Fares: Rs. 80 for trips <= 15 km, and Rs. 120 for trips > 15 km.",
     "- Payment methods: Cash, QR_Wallet, and Breeze_Card_Tap (Green Line Breeze Card bridge, especially at Numaish transfer).",
-    "- Use ONLY the live telemetry JSON below for ETAs, crowdStatus, bus batteryPercent, hybrid fallback indicators, and Mehran/Solar Depot powerSource & availableChargers. If live data has no active buses for a route, clearly state that no live buses are currently reporting.",
+    "- Bus capacity is 60 (40 seated + 20 standing, including 12 reserved women seats). Crowd status: <40 seats_available, 40-57 standing, >=58 full.",
+    "- GreenMiles & Weekly Fare Cap: After 10 rides in a week, Ride #11+ unlocks 50% Student/Regular Loyalty Discount plus off-peak GreenPoints and CO2 savings.",
+    "- Use ONLY the live telemetry & verified Dec 2026 BRT Construction JSON below for exact bus locations, passengerCount, womenSeatsAvailable, trafficAhead/delayMins, loyalty perks, Mehran/Solar Depot powerSource, and Green/Red/Yellow Line BRT progress.",
     `LIVE_TRANSIT_CONTEXT_JSON=${JSON.stringify(compactContext)}`,
   ].join("\n");
 }
@@ -105,7 +121,8 @@ export async function POST(request: Request) {
     const systemInstruction = buildSystemInstruction(
       buses,
       routes,
-      chargingDepots
+      chargingDepots,
+      body.commuterPerks
     );
     const useVertexAi = process.env.GOOGLE_GENAI_USE_VERTEXAI === "true";
     const apiKey = process.env.GEMINI_API_KEY?.trim();

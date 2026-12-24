@@ -32,6 +32,9 @@ rules_version = '2';
 //   - assignedBusId: string (optional, 1..64 chars)
 //   - breezeCardNumber: string (optional, 4..32 chars)
 //   - breezeBalancePkr: number (optional, 0..100000)
+//   - weeklyRideCount: number (optional, 0..500)
+//   - greenPoints: number (optional, 0..1000000)
+//   - co2SavedKg: number (optional, 0..100000)
 //   - createdAt: string | timestamp (required, immutable, ISO-8601 <= 40 chars or timestamp)
 //   - updatedAt: string | timestamp (optional, ISO-8601 <= 40 chars or timestamp)
 //
@@ -50,6 +53,9 @@ rules_version = '2';
 //   - crowdStatus: string (required, in ['seats_available', 'standing', 'full'])
 //   - passengerCount: number (required, 0..120)
 //   - capacity: number (required, 1..120)
+//   - womenSeatsAvailable: number (required, 0..12)
+//   - trafficAhead: string (required, in ['clear', 'moderate', 'heavy_gridlock'])
+//   - delayMins: number (required, 0..120)
 //   - currentStopIndex: int (required, 0..200)
 //   - nextStopId: string (required, 1..64 chars)
 //   - nextStopName: string (required, 1..120 chars)
@@ -222,6 +228,9 @@ service cloud.firestore {
                'assignedBusId',
                'breezeCardNumber',
                'breezeBalancePkr',
+               'weeklyRideCount',
+               'greenPoints',
+               'co2SavedKg',
                'createdAt',
                'updatedAt'
              ]) &&
@@ -235,6 +244,9 @@ service cloud.firestore {
              isValidOptionalString(data, 'assignedBusId', 1, 64) &&
              isValidOptionalString(data, 'breezeCardNumber', 4, 32) &&
              isValidOptionalNumberRange(data, 'breezeBalancePkr', 0, 100000) &&
+             isValidOptionalNumberRange(data, 'weeklyRideCount', 0, 500) &&
+             isValidOptionalNumberRange(data, 'greenPoints', 0, 1000000) &&
+             isValidOptionalNumberRange(data, 'co2SavedKg', 0, 100000) &&
              isValidDateValue(data.createdAt) &&
              (!('updatedAt' in data) || isValidDateValue(data.updatedAt));
     }
@@ -254,6 +266,9 @@ service cloud.firestore {
                'crowdStatus',
                'passengerCount',
                'capacity',
+               'womenSeatsAvailable',
+               'trafficAhead',
+               'delayMins',
                'currentStopIndex',
                'nextStopId',
                'nextStopName',
@@ -277,6 +292,9 @@ service cloud.firestore {
                'crowdStatus',
                'passengerCount',
                'capacity',
+               'womenSeatsAvailable',
+               'trafficAhead',
+               'delayMins',
                'currentStopIndex',
                'nextStopId',
                'nextStopName',
@@ -302,6 +320,9 @@ service cloud.firestore {
              data.crowdStatus in ['seats_available', 'standing', 'full'] &&
              isValidNumberRange(data.passengerCount, 0, 120) &&
              isValidNumberRange(data.capacity, 1, 120) &&
+             isValidNumberRange(data.womenSeatsAvailable, 0, 12) &&
+             data.trafficAhead in ['clear', 'moderate', 'heavy_gridlock'] &&
+             isValidNumberRange(data.delayMins, 0, 120) &&
              data.currentStopIndex is int &&
              data.currentStopIndex >= 0 &&
              data.currentStopIndex <= 200 &&
@@ -507,7 +528,7 @@ service cloud.firestore {
                        (hasRole(['driver', 'depot_admin']) ||
                         isGuestJudge() ||
                         (hasRole(['conductor']) &&
-                         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['crowdStatus', 'passengerCount', 'updatedAt'])));
+                         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['crowdStatus', 'passengerCount', 'womenSeatsAvailable', 'updatedAt'])));
 
       allow delete: if isDepotAdmin();
     }
