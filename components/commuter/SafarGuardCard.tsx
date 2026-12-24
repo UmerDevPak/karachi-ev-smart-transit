@@ -174,20 +174,15 @@ export default function SafarGuardCard({ buses, routes }: SafarGuardCardProps) {
   return (
     <section
       aria-label="Safar-Guard: Notify Relative for Pickup"
-      className="rounded-lg border border-ev3/30 bg-panel    p-5 shadow-xl"
+      className="rounded-lg border border-ev3/30 bg-panel p-4 sm:p-5"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-ev3">
-            <Radar className="h-3.5 w-3.5" aria-hidden="true" />
-            Safar-Guard • Live Relative Pickup Radar
-          </p>
-          <h2 className="mt-0.5 text-base font-bold text-ink">
-            Notify Relative for Stop Pickup (Zero-Login Link)
+          <h2 className="text-2xl font-bold text-ink">
+            Tell family to pick you up
           </h2>
           <p className="text-xs text-muted">
-            Auto-alerts family when your EV bus is &le;2 stops away or arrives
-            at your pickup stop.
+            Send a link. They see your bus and get an alert when it is 2 stops away.
           </p>
         </div>
 

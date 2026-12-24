@@ -337,7 +337,7 @@ export default function ConductorPosPage() {
           <div className="rounded-lg border border-line bg-panel p-4 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-sm font-bold text-ink">
-                1. Stop-to-Stop Fare Lock ({activeRoute?.code ?? "EV-1"})
+                1. Fare ({activeRoute?.code ?? "EV-1"})
               </h2>
               <div className="flex items-center gap-2">
                 <span className="tabular-nums rounded-xl bg-ok/15 px-3 py-1 font-mono text-sm font-extrabold text-ok">
@@ -506,7 +506,7 @@ export default function ConductorPosPage() {
                     className="h-4 w-4 text-warn"
                     aria-hidden="true"
                   />
-                  2. Exact Passenger Count &amp; Crowd Sync (
+                  2. Passengers on board (
                   {activeBus?.fleetNumber ?? "Bus"})
                 </h2>
                 <p className="mt-1 tabular-nums text-xs text-muted">
@@ -568,7 +568,7 @@ export default function ConductorPosPage() {
             <div className="flex items-center justify-between text-xs">
               <span className="flex items-center gap-1.5 font-bold text-ok">
                 <Award className="h-4 w-4" aria-hidden="true" />
-                OMNY-Style 10-Ride Weekly Fare Cap
+                Weekly fare cap
               </span>
               <span className="tabular-nums font-mono font-bold text-ink">
                 {weeklyRideCount}/{WEEKLY_FARE_CAP_RIDES}

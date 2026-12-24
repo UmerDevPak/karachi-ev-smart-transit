@@ -218,7 +218,7 @@ export default function DepotAdminSimulatorPage() {
             ) : (
               <>
                 <Play className="h-4 w-4" aria-hidden="true" />
-                <span>Play 1500ms GPS Loop</span>
+                <span>Start moving buses</span>
               </>
             )}
           </button>
@@ -233,7 +233,7 @@ export default function DepotAdminSimulatorPage() {
               className={`h-4 w-4 ${resetting ? "animate-spin" : ""}`}
               aria-hidden="true"
             />
-            <span>{resetting ? "Resetting..." : "Reset Demo Database"}</span>
+            <span>{resetting ? "Resetting..." : "Reset demo data"}</span>
           </button>
         </div>
       </PageHeader>
@@ -259,7 +259,7 @@ export default function DepotAdminSimulatorPage() {
       <section className="space-y-3">
         <h2 className="flex items-center gap-2 text-sm font-bold text-ink">
           <Zap className="h-4 w-4 text-warn" aria-hidden="true" />
-          Charging Depots &amp; K-Electric Grid Outage Simulator
+          Depot power
         </h2>
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -349,7 +349,7 @@ export default function DepotAdminSimulatorPage() {
       <section className="space-y-3">
         <h2 className="flex items-center gap-2 text-sm font-bold text-ink">
           <Bus className="h-4 w-4 text-ok" aria-hidden="true" />
-          Live Fleet Battery, Traffic Ahead &amp; Hybrid Fallback Dispatch
+          Fleet
         </h2>
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">

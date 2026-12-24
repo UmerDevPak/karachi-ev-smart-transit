@@ -299,7 +299,7 @@ export default function DriverCockpitPage() {
                       className="h-4 w-4 text-warn"
                       aria-hidden="true"
                     />
-                    1-Tap Traffic Ahead Broadcast ({activeBus.fleetNumber})
+                    Report traffic ahead ({activeBus.fleetNumber})
                   </h2>
                   <p className="text-xs text-muted">
                     Updates live map warning segments and Commuter ETAs across
@@ -344,11 +344,10 @@ export default function DriverCockpitPage() {
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-base font-bold text-ink">
-              Haversine Nearest Active Chargers
+              Nearest working chargers
             </h2>
             <p className="text-xs text-muted">
-              Filters out Offline / full depots and prioritizes Solar_Backup
-              hubs during K-Electric outages.
+              Depots without power or a free bay are hidden.
             </p>
           </div>
           {activeBus?.assignedDepotId && (
