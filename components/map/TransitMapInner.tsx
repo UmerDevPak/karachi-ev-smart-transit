@@ -244,7 +244,7 @@ export default function TransitMapInner({
           <React.Fragment key={route.id}>
             {route.polyline.length > 1 && (
               <Polyline
-                positions={route.polyline}
+                positions={route.polyline.map((p) => [p.lat, p.lng])}
                 pathOptions={{
                   color: route.colorHex,
                   weight: 5,

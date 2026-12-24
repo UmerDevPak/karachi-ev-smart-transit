@@ -32,6 +32,7 @@ export function useBuses(): CollectionState<BusTelemetry> {
   const [data, setData] = useState<BusTelemetry[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const [seedError, setSeedError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -39,7 +40,7 @@ export function useBuses(): CollectionState<BusTelemetry> {
     if (firebaseUser) {
       void seedIfEmpty().catch((err) => {
         if (active) {
-          setError(err instanceof Error ? err.message : "Seed error");
+          setSeedError(err instanceof Error ? err.message : "Seed error");
         }
       });
     }
@@ -68,7 +69,7 @@ export function useBuses(): CollectionState<BusTelemetry> {
     };
   }, [firebaseUser]);
 
-  return { data, loading, error };
+  return { data, loading, error: error ?? seedError };
 }
 
 export function useRoutes(): CollectionState<TransitRoute> {
@@ -76,6 +77,7 @@ export function useRoutes(): CollectionState<TransitRoute> {
   const [data, setData] = useState<TransitRoute[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const [seedError, setSeedError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -83,7 +85,7 @@ export function useRoutes(): CollectionState<TransitRoute> {
     if (firebaseUser) {
       void seedIfEmpty().catch((err) => {
         if (active) {
-          setError(err instanceof Error ? err.message : "Seed error");
+          setSeedError(err instanceof Error ? err.message : "Seed error");
         }
       });
     }
@@ -112,7 +114,7 @@ export function useRoutes(): CollectionState<TransitRoute> {
     };
   }, [firebaseUser]);
 
-  return { data, loading, error };
+  return { data, loading, error: error ?? seedError };
 }
 
 export function useDepots(): CollectionState<ChargingDepot> {
@@ -120,6 +122,7 @@ export function useDepots(): CollectionState<ChargingDepot> {
   const [data, setData] = useState<ChargingDepot[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const [seedError, setSeedError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -127,7 +130,7 @@ export function useDepots(): CollectionState<ChargingDepot> {
     if (firebaseUser) {
       void seedIfEmpty().catch((err) => {
         if (active) {
-          setError(err instanceof Error ? err.message : "Seed error");
+          setSeedError(err instanceof Error ? err.message : "Seed error");
         }
       });
     }
@@ -156,7 +159,7 @@ export function useDepots(): CollectionState<ChargingDepot> {
     };
   }, [firebaseUser]);
 
-  return { data, loading, error };
+  return { data, loading, error: error ?? seedError };
 }
 
 export function useTickets(maxItems = 25): CollectionState<TicketRecord> {

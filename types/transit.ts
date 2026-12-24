@@ -66,6 +66,12 @@ export interface RouteStop {
   isBreezeTransfer?: boolean;
 }
 
+/** Firestore rejects nested arrays, so route geometry is a list of maps. */
+export interface RoutePoint {
+  lat: number;
+  lng: number;
+}
+
 export interface TransitRoute {
   id: RouteId;
   code: RouteId;
@@ -79,7 +85,7 @@ export interface TransitRoute {
   isActive: boolean;
   colorHex: string;
   stops: RouteStop[];
-  polyline: [number, number][];
+  polyline: RoutePoint[];
   detourNotice?: string;
 }
 
