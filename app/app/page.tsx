@@ -45,7 +45,6 @@ export default function CommuterAppPage() {
   const { data: routes } = useRoutes();
   const {
     data: depots,
-    loading: depotsLoading,
     error: depotsError,
   } = useDepots();
 
@@ -209,7 +208,7 @@ export default function CommuterAppPage() {
             <p className="p-4 text-sm text-muted">Finding buses…</p>
           ) : nextBuses.length === 0 ? (
             <p className="p-4 text-sm text-muted">
-              No buses are reporting on this route. Choose "Both routes" or check again shortly.
+              No buses are reporting on this route. Choose Both routes or check again shortly.
             </p>
           ) : (
             <ul className="divide-y divide-line">
@@ -239,7 +238,7 @@ export default function CommuterAppPage() {
                         <span className="block text-sm">
                           <span className={`font-semibold ${crowd.className}`}>{crowd.label}</span>
                           <span className="text-muted">
-                            {" "}({bus.passengerCount}/{bus.capacity}), women's seats {bus.womenSeatsAvailable ?? 0}/{BUS_WOMEN_SEATS_MAX}
+                            {" "}({bus.passengerCount}/{bus.capacity}), women&rsquo;s seats {bus.womenSeatsAvailable ?? 0}/{BUS_WOMEN_SEATS_MAX}
                           </span>
                         </span>
                         <span className="block text-xs text-muted">
