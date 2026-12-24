@@ -76,8 +76,19 @@ export default function BoardingPass({
         <div className="mx-5 border-t-2 border-dashed border-line" />
       </div>
 
-      <div className="flex flex-wrap items-center gap-5 p-5">
-        <div className="relative shrink-0 rounded-lg bg-white p-2">
+      <div className="relative flex flex-wrap items-center gap-5 p-5">
+          {firstChecked && (
+            <motion.span
+              key={ticket.status}
+              initial={reduceMotion ? false : { scale: 2.2, opacity: 0, rotate: -30 }}
+              animate={{ scale: 1, opacity: 1, rotate: -12 }}
+              transition={{ type: "spring", stiffness: 420, damping: 22 }}
+              className="absolute -top-8 right-6 flex h-16 w-16 items-center justify-center rounded-full border-4 border-panel bg-ok text-on-accent"
+            >
+              <BadgeCheck className="h-9 w-9" aria-hidden="true" />
+            </motion.span>
+          )}
+        <div className="shrink-0 rounded-lg bg-white p-2">
           <QRCodeSVG
             value={`KHI-PASS:${ticket.id}`}
             size={132}
@@ -85,17 +96,6 @@ export default function BoardingPass({
             marginSize={2}
             title={`QR code for pass ${passCode(ticket.id)}`}
           />
-          {firstChecked && (
-            <motion.span
-              key={ticket.status}
-              initial={reduceMotion ? false : { scale: 2.2, opacity: 0, rotate: -30 }}
-              animate={{ scale: 1, opacity: 1, rotate: -12 }}
-              transition={{ type: "spring", stiffness: 420, damping: 22 }}
-              className="absolute -bottom-3 -right-3 flex h-16 w-16 items-center justify-center rounded-full border-4 border-panel bg-ok text-on-accent"
-            >
-              <BadgeCheck className="h-9 w-9" aria-hidden="true" />
-            </motion.span>
-          )}
         </div>
         <div className="min-w-0 flex-1">
           <p className="font-mono text-3xl font-bold tracking-widest">

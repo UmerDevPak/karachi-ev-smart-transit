@@ -159,7 +159,7 @@ export default function CopilotDrawer({
         {
           id: `a-${Date.now()}`,
           role: "assistant",
-          text: data.reply ?? "Jawab hasil nahi ho saka.",
+          text: (data.reply ?? "Jawab hasil nahi ho saka.").replaceAll("**", ""),
           provider: data.provider,
           journey: askedPlan ?? undefined,
         },
@@ -236,6 +236,7 @@ export default function CopilotDrawer({
                 </button>
               </header>
 
+              {messages.length === 1 && (
               <div className="border-b border-line bg-paper px-4 py-3">
                 <p className="mb-2 text-[11px] font-medium text-muted">
                   Try asking
@@ -258,6 +259,8 @@ export default function CopilotDrawer({
                   ))}
                 </div>
               </div>
+
+              )}
 
               <div className="flex-1 space-y-3 overflow-y-auto p-4">
                 {messages.map((msg) => (

@@ -62,7 +62,7 @@ export default function JudgeRoleSwitcher() {
                   void syncUserRole(item.role);
                   if (!active) router.push(item.href);
                 }}
-                className={`flex min-h-[48px] flex-1 items-center justify-center gap-1.5 border-b-2 px-3 text-sm font-semibold transition-colors sm:flex-none sm:px-4 ${
+                className={`flex min-h-[48px] flex-1 items-center justify-center gap-1.5 border-b-2 px-1 text-sm font-semibold transition-colors sm:flex-none sm:px-4 ${
                   active
                     ? "border-brand text-ink"
                     : "border-transparent text-muted hover:text-ink"

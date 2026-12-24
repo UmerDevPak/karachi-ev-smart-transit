@@ -356,10 +356,11 @@ export default function CommuterAppPage() {
       <button
         type="button"
         onClick={() => setCopilotOpen(true)}
-        className="fixed bottom-4 right-4 z-[1100] flex min-h-[52px] items-center gap-2 rounded-full border border-line bg-ink px-5 font-semibold text-on-accent shadow-2xl"
+        aria-label="Ask the assistant"
+        className="fixed bottom-4 right-4 z-[1100] flex min-h-[52px] min-w-[52px] items-center justify-center gap-2 rounded-full border border-line bg-ink font-semibold sm:px-5 text-on-accent shadow-2xl"
       >
         <Sparkles className="h-5 w-5" aria-hidden="true" />
-        Ask the assistant
+        <span className="hidden sm:inline">Ask the assistant</span>
       </button>
       <CopilotDrawer
         buses={buses}
