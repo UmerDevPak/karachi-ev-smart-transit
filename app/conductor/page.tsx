@@ -1,5 +1,6 @@
 "use client";
 
+import PageHeader from "@/components/ui/PageHeader";
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import {
@@ -45,17 +46,17 @@ const CROWD_OPTIONS: readonly {
   {
     status: "seats_available",
     label: "Seats (<40)",
-    activeClass: "border-emerald-400 bg-emerald-400 text-slate-950",
+    activeClass: "border-ok bg-ok text-on-accent",
   },
   {
     status: "standing",
     label: "Standing (40-57)",
-    activeClass: "border-amber-400 bg-amber-400 text-slate-950",
+    activeClass: "border-warn bg-warn text-on-accent",
   },
   {
     status: "full",
     label: "Full (58+)",
-    activeClass: "border-rose-500 bg-rose-500 text-white",
+    activeClass: "border-bad bg-bad text-ink",
   },
 ];
 
@@ -266,22 +267,17 @@ export default function ConductorPosPage() {
 
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-3.5 py-4 sm:gap-6 sm:px-6 sm:py-6">
-      <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/10 bg-slate-900/80 p-4 sm:p-5">
-        <div>
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-sky-400 sm:text-xs">
-            CONDUCTOR RAPID POS &amp; BREEZE CARD BRIDGE
-          </p>
-          <h1 className="mt-1 text-xl font-bold text-white sm:text-2xl">
-            Thumb-First Ticketing, Exact Load &amp; GreenMiles Perks
-          </h1>
-        </div>
-
+      <PageHeader
+        title="Tickets"
+        description="Pick the stops, then tap how the rider pays."
+        accent="border-ev3"
+      >
         <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
           {busesLoading && buses.length === 0
             ? Array.from({ length: 2 }).map((_, i) => (
                 <div
                   key={i}
-                  className="h-12 w-32 animate-pulse rounded-xl bg-slate-800"
+                  className="h-12 w-32 animate-pulse rounded-xl bg-inset"
                 />
               ))
             : buses.map((b) => (
@@ -295,28 +291,28 @@ export default function ConductorPosPage() {
                   }}
                   className={`min-h-[48px] rounded-xl border px-3 py-2 font-mono text-xs font-bold transition active:scale-[0.97] ${
                     activeBus?.id === b.id
-                      ? "border-sky-400 bg-sky-400 text-slate-950"
-                      : "border-white/10 bg-slate-950 text-slate-300 hover:text-white"
+                      ? "border-ev3 bg-ev3 text-on-accent"
+                      : "border-line bg-paper text-muted hover:text-ink"
                   }`}
                 >
                   {b.fleetNumber} ({b.passengerCount}/{b.capacity})
                 </button>
               ))}
         </div>
-      </header>
+      </PageHeader>
 
       {toast && (
         <div
           className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-3 text-xs font-medium ${
             toast.type === "err"
-              ? "border-rose-500/40 bg-rose-500/15 text-rose-200"
-              : "border-emerald-500/40 bg-emerald-500/15 text-emerald-200"
+              ? "border-bad/40 bg-bad/10 text-bad"
+              : "border-ok/40 bg-ok/10 text-ok"
           }`}
         >
           <div className="flex items-center gap-2">
             <CheckCircle2
               className={`h-4 w-4 shrink-0 ${
-                toast.type === "err" ? "text-rose-400" : "text-emerald-400"
+                toast.type === "err" ? "text-bad" : "text-ok"
               }`}
               aria-hidden="true"
             />
@@ -327,7 +323,7 @@ export default function ConductorPosPage() {
               href={`/track/${latestSharedTripId}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-cyan-400/50 bg-cyan-500/20 px-3 py-1 font-bold text-cyan-200 hover:bg-cyan-500/30"
+              className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-ev3/50 bg-ev3/15 px-3 py-1 font-bold text-ev3 hover:bg-ev3/15"
             >
               <span>Open Relative Radar</span>
               <ExternalLink className="h-3 w-3" aria-hidden="true" />
@@ -338,17 +334,17 @@ export default function ConductorPosPage() {
 
       <div className="grid gap-6 lg:grid-cols-12">
         <section className="space-y-5 lg:col-span-7">
-          <div className="rounded-2xl border border-white/10 bg-slate-900/85 p-4 sm:p-5">
+          <div className="rounded-lg border border-line bg-panel p-4 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-sm font-bold text-white">
+              <h2 className="text-sm font-bold text-ink">
                 1. Stop-to-Stop Fare Lock ({activeRoute?.code ?? "EV-1"})
               </h2>
               <div className="flex items-center gap-2">
-                <span className="tabular-nums rounded-xl bg-emerald-400/20 px-3 py-1 font-mono text-sm font-extrabold text-emerald-300">
+                <span className="tabular-nums rounded-xl bg-ok/15 px-3 py-1 font-mono text-sm font-extrabold text-ok">
                   Rs. {effectiveFareDisplay} ({distanceKm} km)
                 </span>
                 {fareCapUnlocked && (
-                  <span className="rounded-lg bg-sky-400/20 px-2 py-1 font-mono text-[10px] font-bold text-sky-300">
+                  <span className="rounded-lg bg-ev3/15 px-2 py-1 font-mono text-[11px] font-bold text-ev3">
                     50% LOYALTY
                   </span>
                 )}
@@ -356,7 +352,7 @@ export default function ConductorPosPage() {
             </div>
 
             <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <label className="block text-xs text-slate-400">
+              <label className="block text-xs text-muted">
                 From Stop
                 <select
                   value={originStop?.id ?? ""}
@@ -364,7 +360,7 @@ export default function ConductorPosPage() {
                     setQuickFareOverride(null);
                     setFromStopId(e.target.value);
                   }}
-                  className="mt-1 min-h-[48px] w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2.5 text-sm text-white focus:border-sky-400 focus:outline-none"
+                  className="mt-1 min-h-[48px] w-full rounded-xl border border-line bg-paper px-3 py-2.5 text-sm text-ink focus:border-ev3 focus:outline-none"
                 >
                   {stops.map((s) => (
                     <option key={s.id} value={s.id}>
@@ -374,7 +370,7 @@ export default function ConductorPosPage() {
                 </select>
               </label>
 
-              <label className="block text-xs text-slate-400">
+              <label className="block text-xs text-muted">
                 To Stop
                 <select
                   value={destStop?.id ?? ""}
@@ -382,7 +378,7 @@ export default function ConductorPosPage() {
                     setQuickFareOverride(null);
                     setToStopId(e.target.value);
                   }}
-                  className="mt-1 min-h-[48px] w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2.5 text-sm text-white focus:border-sky-400 focus:outline-none"
+                  className="mt-1 min-h-[48px] w-full rounded-xl border border-line bg-paper px-3 py-2.5 text-sm text-ink focus:border-ev3 focus:outline-none"
                 >
                   {stops.map((s) => (
                     <option key={s.id} value={s.id}>
@@ -399,8 +395,8 @@ export default function ConductorPosPage() {
                 onClick={() => setQuickFareOverride(80)}
                 className={`min-h-[48px] rounded-xl border px-3 py-2.5 text-xs font-bold transition active:scale-[0.98] ${
                   lockedFarePkr === 80
-                    ? "border-emerald-400 bg-emerald-500/20 text-emerald-200"
-                    : "border-white/10 bg-slate-950 text-slate-300"
+                    ? "border-ok bg-ok/15 text-ok"
+                    : "border-line bg-paper text-muted"
                 }`}
               >
                 Quick Tier: &le; 15 km (Rs. 80)
@@ -410,8 +406,8 @@ export default function ConductorPosPage() {
                 onClick={() => setQuickFareOverride(120)}
                 className={`min-h-[48px] rounded-xl border px-3 py-2.5 text-xs font-bold transition active:scale-[0.98] ${
                   lockedFarePkr === 120
-                    ? "border-emerald-400 bg-emerald-500/20 text-emerald-200"
-                    : "border-white/10 bg-slate-950 text-slate-300"
+                    ? "border-ok bg-ok/15 text-ok"
+                    : "border-line bg-paper text-muted"
                 }`}
               >
                 Quick Tier: &gt; 15 km (Rs. 120)
@@ -419,13 +415,13 @@ export default function ConductorPosPage() {
             </div>
 
             <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
-              <label className="flex-1 text-xs text-slate-400">
+              <label className="flex-1 text-xs text-muted">
                 Breeze Card Tap ID (NFC bridge)
                 <input
                   type="text"
                   value={breezeCardId}
                   onChange={(e) => setBreezeCardId(e.target.value)}
-                  className="mt-1 min-h-[44px] w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 font-mono text-xs text-white focus:border-sky-400 focus:outline-none"
+                  className="mt-1 min-h-[44px] w-full rounded-xl border border-line bg-paper px-3 py-2 font-mono text-xs text-ink focus:border-ev3 focus:outline-none"
                 />
               </label>
 
@@ -434,8 +430,8 @@ export default function ConductorPosPage() {
                 onClick={() => setIsOffPeak((prev) => !prev)}
                 className={`min-h-[44px] rounded-xl border px-3.5 py-2 text-xs font-semibold transition ${
                   isOffPeak
-                    ? "border-emerald-400/50 bg-emerald-500/15 text-emerald-300"
-                    : "border-white/10 bg-slate-950 text-slate-400"
+                    ? "border-ok/50 bg-ok/10 text-ok"
+                    : "border-line bg-paper text-muted"
                 }`}
               >
                 {isOffPeak
@@ -444,10 +440,10 @@ export default function ConductorPosPage() {
               </button>
             </div>
 
-            <div className="mt-3 flex flex-col gap-2.5 rounded-xl border border-cyan-500/25 bg-cyan-950/25 p-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="mt-3 flex flex-col gap-2.5 rounded-xl border border-ev3/25 bg-ev3/10 p-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex flex-1 flex-col gap-1.5 sm:flex-row sm:items-center">
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-cyan-200">
-                  <Radar className="h-4 w-4 shrink-0 text-cyan-300" aria-hidden="true" />
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-ev3">
+                  <Radar className="h-4 w-4 shrink-0 text-ev3" aria-hidden="true" />
                   Safar-Guard Pass:
                 </span>
                 <input
@@ -455,7 +451,7 @@ export default function ConductorPosPage() {
                   aria-label="Safar-Guard Boarding Passenger Name"
                   value={boardingPassengerName}
                   onChange={(e) => setBoardingPassengerName(e.target.value)}
-                  className="min-h-[44px] w-full rounded-lg border border-white/10 bg-slate-950 px-2.5 py-1.5 text-xs text-white focus:border-cyan-400 focus:outline-none sm:max-w-[200px]"
+                  className="min-h-[44px] w-full rounded-lg border border-line bg-paper px-2.5 py-1.5 text-xs text-ink focus:border-ev3 focus:outline-none sm:max-w-[200px]"
                 />
               </div>
               <button
@@ -463,8 +459,8 @@ export default function ConductorPosPage() {
                 onClick={() => setEnableSafarGuard((prev) => !prev)}
                 className={`min-h-[44px] shrink-0 rounded-lg border px-3 py-1.5 text-[11px] font-bold transition ${
                   enableSafarGuard
-                    ? "border-cyan-400 bg-cyan-400 text-slate-950"
-                    : "border-white/15 bg-slate-950 text-slate-400"
+                    ? "border-ev3 bg-ev3 text-on-accent"
+                    : "border-line bg-paper text-muted"
                 }`}
               >
                 {enableSafarGuard
@@ -482,17 +478,17 @@ export default function ConductorPosPage() {
                     type="button"
                     disabled={issuing !== null || !activeBus}
                     onClick={() => handleIssue(opt.method)}
-                    className="flex min-h-[60px] flex-row items-center gap-3 rounded-2xl border border-white/15 bg-slate-950 p-4 text-left transition hover:border-emerald-400 hover:bg-slate-800 active:scale-[0.97] disabled:opacity-50 sm:flex-col sm:items-start sm:gap-2"
+                    className="flex min-h-[60px] flex-row items-center gap-3 rounded-lg border border-line bg-paper p-4 text-left transition hover:border-ok hover:bg-inset active:scale-[0.97] disabled:opacity-50 sm:flex-col sm:items-start sm:gap-2"
                   >
                     <Icon
-                      className="h-5 w-5 shrink-0 text-emerald-400"
+                      className="h-5 w-5 shrink-0 text-ok"
                       aria-hidden="true"
                     />
                     <div>
-                      <p className="text-sm font-bold text-white">
+                      <p className="text-sm font-bold text-ink">
                         {opt.label}
                       </p>
-                      <p className="text-[11px] text-slate-400">
+                      <p className="text-[11px] text-muted">
                         {issuing === opt.method ? "Syncing..." : opt.sublabel}
                       </p>
                     </div>
@@ -502,20 +498,20 @@ export default function ConductorPosPage() {
             </div>
           </div>
 
-          <div className="rounded-2xl border border-white/10 bg-slate-900/85 p-4 sm:p-5">
+          <div className="rounded-lg border border-line bg-panel p-4 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="flex items-center gap-2 text-sm font-bold text-white">
+                <h2 className="flex items-center gap-2 text-sm font-bold text-ink">
                   <Users
-                    className="h-4 w-4 text-amber-400"
+                    className="h-4 w-4 text-warn"
                     aria-hidden="true"
                   />
                   2. Exact Passenger Count &amp; Crowd Sync (
                   {activeBus?.fleetNumber ?? "Bus"})
                 </h2>
-                <p className="mt-1 tabular-nums text-xs text-slate-300">
+                <p className="mt-1 tabular-nums text-xs text-muted">
                   Onboard:{" "}
-                  <strong className="text-white">
+                  <strong className="text-ink">
                     {activeBus?.passengerCount ?? 0}/
                     {activeBus?.capacity ?? 60}
                   </strong>{" "}
@@ -537,7 +533,7 @@ export default function ConductorPosPage() {
                   exiting || !activeBus || (activeBus.passengerCount ?? 0) <= 0
                 }
                 onClick={handlePassengerExit}
-                className="inline-flex min-h-[48px] w-full items-center justify-center gap-1.5 rounded-xl border border-rose-500/40 bg-rose-500/15 px-3.5 py-2 text-xs font-bold text-rose-200 transition hover:bg-rose-500/25 active:scale-[0.97] disabled:opacity-40 sm:w-auto"
+                className="inline-flex min-h-[48px] w-full items-center justify-center gap-1.5 rounded-xl border border-bad/40 bg-bad/10 px-3.5 py-2 text-xs font-bold text-bad transition hover:bg-bad/15 active:scale-[0.97] disabled:opacity-40 sm:w-auto"
               >
                 <UserMinus className="h-4 w-4" aria-hidden="true" />
                 <span>{exiting ? "Updating..." : "-1 Passenger Exit"}</span>
@@ -553,10 +549,10 @@ export default function ConductorPosPage() {
                     type="button"
                     disabled={!activeBus || updatingCrowd !== null}
                     onClick={() => void handleCrowdToggle(opt.status)}
-                    className={`min-h-[52px] rounded-2xl border px-3 py-3 text-xs font-extrabold transition active:scale-[0.97] disabled:opacity-50 ${
+                    className={`min-h-[52px] rounded-lg border px-3 py-3 text-xs font-extrabold transition active:scale-[0.97] disabled:opacity-50 ${
                       isActive
                         ? opt.activeClass
-                        : "border-white/10 bg-slate-950 text-slate-300 hover:border-white/25"
+                        : "border-line bg-paper text-muted hover:border-line"
                     }`}
                   >
                     {updatingCrowd === opt.status ? "Syncing..." : opt.label}
@@ -568,17 +564,17 @@ export default function ConductorPosPage() {
         </section>
 
         <aside className="space-y-4 lg:col-span-5">
-          <div className="rounded-2xl border border-emerald-500/25 bg-emerald-500/10 p-4">
+          <div className="rounded-lg border border-ok/25 bg-ok/10 p-4">
             <div className="flex items-center justify-between text-xs">
-              <span className="flex items-center gap-1.5 font-bold text-emerald-300">
+              <span className="flex items-center gap-1.5 font-bold text-ok">
                 <Award className="h-4 w-4" aria-hidden="true" />
                 OMNY-Style 10-Ride Weekly Fare Cap
               </span>
-              <span className="tabular-nums font-mono font-bold text-white">
+              <span className="tabular-nums font-mono font-bold text-ink">
                 {weeklyRideCount}/{WEEKLY_FARE_CAP_RIDES}
               </span>
             </div>
-            <p className="mt-1 text-[11px] text-slate-300">
+            <p className="mt-1 text-[11px] text-muted">
               {fareCapUnlocked
                 ? "50% Student/Regular Loyalty Discount active for Ride #11+!"
                 : `${WEEKLY_FARE_CAP_RIDES - weeklyRideCount} more rides to unlock 50% Loyalty Discount.`}
@@ -586,29 +582,29 @@ export default function ConductorPosPage() {
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div className="rounded-2xl border border-white/10 bg-slate-900 p-4">
-              <p className="text-[11px] text-slate-400">Tickets Issued</p>
-              <p className="mt-1 tabular-nums text-2xl font-black text-white">
+            <div className="rounded-lg border border-line bg-panel p-4">
+              <p className="text-[11px] text-muted">Tickets Issued</p>
+              <p className="mt-1 tabular-nums text-2xl font-black text-ink">
                 {totals.count}
               </p>
             </div>
-            <div className="rounded-2xl border border-white/10 bg-slate-900 p-4">
-              <p className="text-[11px] text-slate-400">Total PKR</p>
-              <p className="mt-1 tabular-nums text-2xl font-black text-emerald-400">
+            <div className="rounded-lg border border-line bg-panel p-4">
+              <p className="text-[11px] text-muted">Total PKR</p>
+              <p className="mt-1 tabular-nums text-2xl font-black text-ok">
                 {totals.totalPkr}
               </p>
             </div>
-            <div className="rounded-2xl border border-white/10 bg-slate-900 p-4">
-              <p className="text-[11px] text-slate-400">Cash / Digital</p>
-              <p className="mt-1 tabular-nums font-mono text-sm font-bold text-slate-200">
+            <div className="rounded-lg border border-line bg-panel p-4">
+              <p className="text-[11px] text-muted">Cash / Digital</p>
+              <p className="mt-1 tabular-nums font-mono text-sm font-bold text-ink">
                 {totals.cashPkr} / {totals.digitalPkr}
               </p>
             </div>
           </div>
 
           {busSharedTrips.length > 0 && (
-            <div className="rounded-2xl border border-cyan-500/30 bg-slate-900/85 p-4">
-              <h2 className="mb-2.5 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-cyan-300">
+            <div className="rounded-lg border border-ev3/30 bg-panel p-4">
+              <h2 className="mb-2.5 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-ev3">
                 <Radar className="h-4 w-4" aria-hidden="true" />
                 Active Safar-Guard Pickups ({busSharedTrips.length})
               </h2>
@@ -616,13 +612,13 @@ export default function ConductorPosPage() {
                 {busSharedTrips.slice(0, 4).map((st) => (
                   <div
                     key={st.id}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-slate-950/75 px-3 py-2.5 text-xs"
+                    className="flex items-center justify-between gap-2 rounded-xl border border-line bg-paper px-3 py-2.5 text-xs"
                   >
                     <div className="min-w-0">
-                      <p className="truncate font-semibold text-white">
+                      <p className="truncate font-semibold text-ink">
                         {st.passengerName} → {st.destinationStop}
                       </p>
-                      <p className="font-mono text-[10px] text-slate-400">
+                      <p className="font-mono text-[11px] text-muted">
                         {st.status}
                         {st.guardianReply
                           ? ` • Guardian: ${st.guardianReply}`
@@ -633,7 +629,7 @@ export default function ConductorPosPage() {
                       href={`/track/${st.id}`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-lg bg-cyan-500/20 px-2.5 py-1 font-mono text-[10px] font-bold text-cyan-200 hover:bg-cyan-500/30"
+                      className="inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-lg bg-ev3/15 px-2.5 py-1 font-mono text-[11px] font-bold text-ev3 hover:bg-ev3/15"
                     >
                       <span>Track</span>
                       <ExternalLink className="h-3 w-3" aria-hidden="true" />
@@ -644,10 +640,10 @@ export default function ConductorPosPage() {
             </div>
           )}
 
-          <div className="rounded-2xl border border-white/10 bg-slate-900/85 p-4">
-            <h2 className="mb-3 flex items-center gap-2 text-sm font-bold text-white">
+          <div className="rounded-lg border border-line bg-panel p-4">
+            <h2 className="mb-3 flex items-center gap-2 text-sm font-bold text-ink">
               <Receipt
-                className="h-4 w-4 text-emerald-400"
+                className="h-4 w-4 text-ok"
                 aria-hidden="true"
               />
               Live Ticket Feed
@@ -657,12 +653,12 @@ export default function ConductorPosPage() {
                 {Array.from({ length: 3 }).map((_, i) => (
                   <div
                     key={i}
-                    className="h-14 animate-pulse rounded-xl bg-slate-950/75"
+                    className="h-14 animate-pulse rounded-xl bg-paper"
                   />
                 ))}
               </div>
             ) : tickets.length === 0 ? (
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-muted">
                 No tickets issued yet this shift. Tap Cash, QR Wallet, or Breeze
                 Card above.
               </p>
@@ -671,17 +667,17 @@ export default function ConductorPosPage() {
                 {tickets.map((t) => (
                   <div
                     key={t.id}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-slate-950/75 px-3 py-2.5 text-xs"
+                    className="flex items-center justify-between gap-2 rounded-xl border border-line bg-paper px-3 py-2.5 text-xs"
                   >
                     <div className="min-w-0">
-                      <p className="truncate font-semibold text-white">
+                      <p className="truncate font-semibold text-ink">
                         {t.originStopName} → {t.destinationStopName}
                       </p>
-                      <p className="font-mono text-[11px] text-slate-400">
+                      <p className="font-mono text-[11px] text-muted">
                         {t.busId} • {t.paymentMethod}
                       </p>
                     </div>
-                    <span className="shrink-0 tabular-nums font-mono text-sm font-bold text-emerald-300">
+                    <span className="shrink-0 tabular-nums font-mono text-sm font-bold text-ok">
                       Rs. {t.farePkr}
                     </span>
                   </div>

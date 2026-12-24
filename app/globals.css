@@ -1,26 +1,67 @@
 @import "tailwindcss";
 
-:root {
-  --background: #020617;
-  --foreground: #f8fafc;
-  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
-  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+/*
+ * Karachi transit signage system. Light by default so it reads in direct sun
+ * at a bus stop; `.theme-night` (driver cab) swaps the same tokens for dark.
+ */
+@theme {
+  --color-paper: #edf0f4;
+  --color-panel: #ffffff;
+  --color-inset: #e3e8ee;
+  --color-ink: #0e1a2b;
+  --color-muted: #4d5c73;
+  --color-line: #d3dae3;
+  --color-brand: #b30f27;
+  --color-ok: #00704a;
+  --color-warn: #8a5300;
+  --color-bad: #b42318;
+  --color-ev1: #007a4d;
+  --color-ev3: #0b5cad;
+  --color-on-accent: #ffffff;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-barlow), system-ui, sans-serif;
+  --font-display: var(--font-barlow-condensed), var(--font-barlow), sans-serif;
+  --font-urdu: var(--font-urdu-face), serif;
+  --font-mono: var(--font-barlow), system-ui, sans-serif;
+}
+
+.theme-night {
+  --color-paper: #0a111c;
+  --color-panel: #131d2b;
+  --color-inset: #1d2a3b;
+  --color-ink: #f2f6fb;
+  --color-muted: #a7b6ca;
+  --color-line: #2b3a4f;
+  --color-ok: #3fd69a;
+  --color-warn: #ffc247;
+  --color-bad: #ff7468;
+  --color-ev3: #6db2ff;
+  --color-on-accent: #07101b;
+  background-color: var(--color-paper);
+  color: var(--color-ink);
+  color-scheme: dark;
 }
 
 html,
 body {
   min-height: 100dvh;
   overflow-x: hidden;
-  background-color: #020617;
-  color: #f8fafc;
-  color-scheme: dark;
+  background-color: var(--color-paper);
+  color: var(--color-ink);
+  color-scheme: light;
+}
+
+h1,
+h2 {
+  font-family: var(--font-barlow-condensed), var(--font-barlow), sans-serif;
+  letter-spacing: -0.005em;
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-ev3);
+  outline-offset: 2px;
 }
 
 .tabular-nums {
@@ -36,22 +77,17 @@ body {
   scrollbar-width: none;
 }
 
-/* Custom Leaflet dark theme integration */
 .leaflet-container {
-  background: #0f172a;
-  font-family: var(--font-sans), system-ui, sans-serif;
+  background: #e3e8ee;
+  font-family: var(--font-barlow), system-ui, sans-serif;
 }
 
 .leaflet-popup-content-wrapper,
 .leaflet-popup-tip {
-  background: #0f172a !important;
-  color: #f8fafc !important;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  box-shadow: 0 20px 35px -10px rgba(0, 0, 0, 0.7) !important;
-}
-
-.leaflet-popup-close-button {
-  color: #94a3b8 !important;
+  background: #ffffff !important;
+  color: #0e1a2b !important;
+  border: 1px solid #d3dae3;
+  box-shadow: 0 12px 28px -12px rgba(14, 26, 43, 0.35) !important;
 }
 
 .leaflet-div-icon {

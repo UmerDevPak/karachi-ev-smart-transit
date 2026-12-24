@@ -28,7 +28,7 @@ export const SEED_ROUTES: TransitRoute[] = [
     extendedFarePkr: 120,
     headwayMinutes: 12,
     isActive: true,
-    colorHex: "#10b981",
+    colorHex: "#007a4d",
     stops: [
       {
         id: "ev1-malir-cantt",
@@ -135,7 +135,7 @@ export const SEED_ROUTES: TransitRoute[] = [
     extendedFarePkr: 120,
     headwayMinutes: 10,
     isActive: true,
-    colorHex: "#38bdf8",
+    colorHex: "#0b5cad",
     detourNotice:
       "Red Line BRT construction bottlenecks along University Rd / Hasan Square.",
     stops: [

@@ -154,7 +154,7 @@ export default function CopilotDrawer({
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl border border-emerald-400/40 bg-emerald-500/15 px-4 py-2 text-xs font-semibold text-emerald-300 shadow-lg transition hover:bg-emerald-500/25 active:scale-[0.97] sm:text-sm"
+          className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-ok/40 bg-ok/10 px-4 py-2 text-xs font-semibold text-ok shadow-lg transition hover:bg-ok/15 active:scale-[0.97] sm:text-sm"
         >
           <Sparkles className="h-4 w-4" aria-hidden="true" />
           <span>AI Commute Copilot</span>
@@ -163,7 +163,7 @@ export default function CopilotDrawer({
 
       <AnimatePresence>
         {open && (
-          <div className="fixed inset-0 z-[1200] flex justify-end bg-slate-950/75 backdrop-blur-sm">
+          <div className="fixed inset-0 z-[1200] flex justify-end bg-black/50">
             <div
               className="flex-1"
               onClick={() => setOpen(false)}
@@ -177,18 +177,18 @@ export default function CopilotDrawer({
               animate={{ opacity: 1, x: 0 }}
               exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, x: 40 }}
               transition={{ duration: 0.22, ease: [0.32, 0.72, 0, 1] }}
-              className="flex h-[100dvh] max-h-[100dvh] w-full max-w-md flex-col border-l border-white/10 bg-slate-900 shadow-2xl"
+              className="flex h-[100dvh] max-h-[100dvh] w-full max-w-md flex-col border-l border-line bg-panel shadow-2xl"
             >
-              <header className="flex items-center justify-between border-b border-white/10 px-4 py-3.5 sm:px-5">
+              <header className="flex items-center justify-between border-b border-line px-4 py-3.5 sm:px-5">
                 <div className="flex items-center gap-2.5">
-                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-ok/10 text-ok">
                     <Bot className="h-5 w-5" aria-hidden="true" />
                   </span>
                   <div>
-                    <h2 className="text-sm font-bold text-white">
+                    <h2 className="text-sm font-bold text-ink">
                       Roman Urdu &amp; English Copilot
                     </h2>
-                    <p className="text-[11px] text-slate-400">
+                    <p className="text-[11px] text-muted">
                       Live Telemetry + Dec 2026 BRT Tracker + Perks
                     </p>
                   </div>
@@ -197,14 +197,14 @@ export default function CopilotDrawer({
                   type="button"
                   onClick={() => setOpen(false)}
                   aria-label="Close Copilot"
-                  className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-slate-400 transition hover:bg-white/10 hover:text-white"
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-muted transition hover:bg-inset hover:text-ink"
                 >
                   <X className="h-5 w-5" aria-hidden="true" />
                 </button>
               </header>
 
-              <div className="border-b border-white/10 bg-slate-950/50 px-4 py-3">
-                <p className="mb-2 text-[11px] font-medium text-slate-400">
+              <div className="border-b border-line bg-paper px-4 py-3">
+                <p className="mb-2 text-[11px] font-medium text-muted">
                   Quick Karachi Judge Prompts
                 </p>
                 <div className="flex flex-wrap gap-1.5">
@@ -214,10 +214,10 @@ export default function CopilotDrawer({
                       type="button"
                       onClick={() => sendQuery(prompt)}
                       disabled={sending}
-                      className="min-h-[38px] rounded-xl border border-white/10 bg-slate-800/80 px-2.5 py-1.5 text-left text-[11px] text-slate-200 transition hover:border-emerald-500/50 hover:bg-slate-800 disabled:opacity-50"
+                      className="min-h-[38px] rounded-xl border border-line bg-inset px-2.5 py-1.5 text-left text-[11px] text-ink transition hover:border-ok/50 hover:bg-inset disabled:opacity-50"
                     >
                       <MessageSquare
-                        className="mr-1 inline h-3 w-3 text-emerald-400"
+                        className="mr-1 inline h-3 w-3 text-ok"
                         aria-hidden="true"
                       />
                       {prompt}
@@ -235,15 +235,15 @@ export default function CopilotDrawer({
                     }`}
                   >
                     <div
-                      className={`max-w-[88%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed ${
+                      className={`max-w-[88%] rounded-lg px-3.5 py-2.5 text-xs leading-relaxed ${
                         msg.role === "user"
-                          ? "bg-emerald-500 font-medium text-slate-950"
-                          : "border border-white/10 bg-slate-800/90 text-slate-100"
+                          ? "bg-ok font-medium text-on-accent"
+                          : "border border-line bg-inset text-ink"
                       }`}
                     >
                       <p className="whitespace-pre-wrap">{msg.text}</p>
                       {msg.provider && (
-                        <p className="mt-1 font-mono text-[10px] text-emerald-300/80">
+                        <p className="mt-1 font-mono text-[11px] text-ok">
                           via {msg.provider}
                         </p>
                       )}
@@ -251,9 +251,9 @@ export default function CopilotDrawer({
                   </div>
                 ))}
                 {sending && (
-                  <div className="flex items-center gap-2 text-xs text-slate-400">
+                  <div className="flex items-center gap-2 text-xs text-muted">
                     <Loader2
-                      className="h-3.5 w-3.5 animate-spin text-emerald-400"
+                      className="h-3.5 w-3.5 animate-spin text-ok"
                       aria-hidden="true"
                     />
                     <span>Checking live EV-1 / EV-3 &amp; BRT status...</span>
@@ -266,20 +266,20 @@ export default function CopilotDrawer({
                   e.preventDefault();
                   void sendQuery(input);
                 }}
-                className="flex items-center gap-2 border-t border-white/10 bg-slate-950/80 p-3 pb-5 sm:pb-3"
+                className="flex items-center gap-2 border-t border-line bg-paper p-3 pb-5 sm:pb-3"
               >
                 <input
                   type="text"
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
                   placeholder="Ask in Roman Urdu or English..."
-                  className="min-h-[44px] flex-1 rounded-xl border border-white/10 bg-slate-900 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none"
+                  className="min-h-[44px] flex-1 rounded-xl border border-line bg-panel px-3 py-2 text-xs text-ink placeholder:text-muted focus:border-ok focus:outline-none"
                 />
                 <button
                   type="submit"
                   disabled={sending || !input.trim()}
                   aria-label="Send query"
-                  className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-400 text-slate-950 transition hover:bg-emerald-300 active:scale-[0.97] disabled:opacity-40"
+                  className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-ok text-on-accent transition hover:bg-ok active:scale-[0.97] disabled:opacity-40"
                 >
                   <Send className="h-4 w-4" aria-hidden="true" />
                 </button>

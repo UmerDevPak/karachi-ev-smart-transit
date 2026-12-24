@@ -1,24 +1,32 @@
 import React, { Suspense } from "react";
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Barlow, Barlow_Semi_Condensed, Noto_Nastaliq_Urdu } from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from "@/context/AuthContext";
 import JudgeRoleSwitcher from "@/components/ui/JudgeRoleSwitcher";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+const barlow = Barlow({
+  variable: "--font-barlow",
+  weight: ["400", "500", "600", "700"],
   subsets: ["latin"],
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
+const barlowCondensed = Barlow_Semi_Condensed({
+  variable: "--font-barlow-condensed",
+  weight: ["600", "700"],
   subsets: ["latin"],
+});
+
+const urdu = Noto_Nastaliq_Urdu({
+  variable: "--font-urdu-face",
+  weight: ["400", "700"],
+  subsets: ["arabic"],
 });
 
 export const metadata: Metadata = {
-  title: "CodeStorm BRT Karachi | Peoples Bus EV Transit OS",
+  title: "Karachi BRT | Peoples Bus EV live tracker",
   description:
-    "Real-time Karachi Peoples Bus EV-1 & EV-3 fleet telemetry, Breeze Card Bridge POS, Mehran Depot Solar/KE Grid simulator, and Vertex AI Commute Copilot.",
+    "Live Peoples Bus EV-1 and EV-3 tracking, fares, Breeze Card ticketing, depot power status and a Roman Urdu commute assistant for Karachi.",
 };
 
 export default function RootLayout({
@@ -29,16 +37,14 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} dark min-h-[100dvh] overflow-x-hidden antialiased`}
+      className={`${barlow.variable} ${barlowCondensed.variable} ${urdu.variable} overflow-x-hidden antialiased`}
     >
-      <body className="min-h-[100dvh] w-full overflow-x-hidden flex flex-col bg-slate-950 text-slate-100 selection:bg-emerald-500/30 selection:text-emerald-200">
+      <body className="flex min-h-[100dvh] w-full flex-col overflow-x-hidden bg-paper font-sans text-ink">
         <AuthProvider>
-          <div className="flex-1 w-full overflow-x-hidden pb-28 md:pb-28">
-            {children}
-          </div>
           <Suspense fallback={null}>
             <JudgeRoleSwitcher />
           </Suspense>
+          <div className="w-full flex-1 pb-10">{children}</div>
         </AuthProvider>
       </body>
     </html>

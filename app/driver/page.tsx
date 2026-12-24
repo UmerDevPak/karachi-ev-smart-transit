@@ -1,5 +1,6 @@
 "use client";
 
+import PageHeader from "@/components/ui/PageHeader";
 import React, { useMemo, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import {
@@ -26,17 +27,17 @@ const TRAFFIC_CONTROLS: readonly {
   {
     level: "clear",
     label: "Clear",
-    activeStyle: "border-emerald-400 bg-emerald-400 text-slate-950",
+    activeStyle: "border-ok bg-ok text-on-accent",
   },
   {
     level: "moderate",
     label: "Moderate +5m",
-    activeStyle: "border-amber-400 bg-amber-400 text-slate-950",
+    activeStyle: "border-warn bg-warn text-on-accent",
   },
   {
     level: "heavy_gridlock",
     label: "Heavy Gridlock +12m",
-    activeStyle: "border-rose-500 bg-rose-500 text-white",
+    activeStyle: "border-bad bg-bad text-ink",
   },
 ];
 
@@ -113,17 +114,12 @@ export default function DriverCockpitPage() {
   };
 
   return (
-    <main className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-3.5 py-4 sm:gap-6 sm:px-6 sm:py-6">
-      <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/10 bg-slate-900/80 p-4 sm:p-5">
-        <div>
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-amber-400 sm:text-xs">
-            PEOPLES BUS EV • HIGH-CONTRAST DRIVER COCKPIT
-          </p>
-          <h1 className="mt-1 text-xl font-bold text-white sm:text-2xl">
-            Telemetry, Traffic Broadcast &amp; Haversine Charger Routing
-          </h1>
-        </div>
-
+    <main className="theme-night min-h-[100dvh] mx-auto flex w-full flex-col gap-5 px-3.5 py-4 sm:gap-6 sm:px-6 sm:py-6">
+      <PageHeader
+        title="Driver cab"
+        description="Battery, next stop, traffic reports and the nearest working charger."
+        accent="border-warn"
+      >
         <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
           {buses.map((b) => (
             <button
@@ -135,37 +131,37 @@ export default function DriverCockpitPage() {
               }}
               className={`min-h-[48px] rounded-xl border px-3 py-2 font-mono text-xs font-bold transition active:scale-[0.97] ${
                 activeBus?.id === b.id
-                  ? "border-emerald-400 bg-emerald-400 text-slate-950"
+                  ? "border-ok bg-ok text-on-accent"
                   : b.batteryPercent < 25
-                    ? "border-rose-500/40 bg-rose-500/15 text-rose-300"
-                    : "border-white/10 bg-slate-950 text-slate-300 hover:text-white"
+                    ? "border-bad/40 bg-bad/10 text-bad"
+                    : "border-line bg-paper text-muted hover:text-ink"
               }`}
             >
               {b.fleetNumber} ({b.batteryPercent}%)
             </button>
           ))}
         </div>
-      </header>
+      </PageHeader>
 
       {isLowBattery && activeBus && (
         <motion.section
           initial={shouldReduceMotion ? false : { opacity: 0, scale: 0.98 }}
           animate={{ opacity: 1, scale: 1 }}
-          className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border-2 border-rose-500 bg-rose-950/60 p-4 shadow-lg shadow-rose-950/50 sm:p-5"
+          className="flex flex-wrap items-center justify-between gap-4 rounded-lg border-2 border-bad bg-bad/10 p-4 shadow-lg  sm:p-5"
         >
           <div className="flex items-start gap-3">
             <AlertOctagon
-              className="mt-0.5 h-7 w-7 shrink-0 animate-pulse text-rose-400"
+              className="mt-0.5 h-7 w-7 shrink-0 animate-pulse text-bad"
               aria-hidden="true"
             />
             <div>
-              <h2 className="text-sm font-extrabold text-rose-200 sm:text-base">
+              <h2 className="text-sm font-extrabold text-bad sm:text-base">
                 CRITICAL LOW BATTERY (&lt;25%): {activeBus.fleetNumber} at{" "}
                 <span className="tabular-nums">
                   {activeBus.batteryPercent}%
                 </span>
               </h2>
-              <p className="text-xs text-rose-200/80">
+              <p className="text-xs text-bad">
                 Estimated range {activeBus.estimatedRangeKm} km.{" "}
                 {offlineGridDepots.length > 0
                   ? `${offlineGridDepots.map((d) => d.name).join(", ")} is OFFLINE — Solar_Backup hubs prioritized below.`
@@ -173,7 +169,7 @@ export default function DriverCockpitPage() {
               </p>
             </div>
           </div>
-          <span className="rounded-xl bg-rose-500 px-3 py-1.5 font-mono text-xs font-bold text-white">
+          <span className="rounded-xl bg-bad px-3 py-1.5 font-mono text-xs font-bold text-ink">
             {activeBus.activeStatus.toUpperCase()}
           </span>
         </motion.section>
@@ -183,13 +179,13 @@ export default function DriverCockpitPage() {
         <div
           className={`flex items-center gap-2 rounded-xl border px-4 py-3 text-xs font-medium ${
             feedback.type === "err"
-              ? "border-rose-500/40 bg-rose-500/15 text-rose-200"
-              : "border-emerald-500/40 bg-emerald-500/15 text-emerald-200"
+              ? "border-bad/40 bg-bad/10 text-bad"
+              : "border-ok/40 bg-ok/10 text-ok"
           }`}
         >
           <CheckCircle2
             className={`h-4 w-4 shrink-0 ${
-              feedback.type === "err" ? "text-rose-400" : "text-emerald-400"
+              feedback.type === "err" ? "text-bad" : "text-ok"
             }`}
             aria-hidden="true"
           />
@@ -202,7 +198,7 @@ export default function DriverCockpitPage() {
           {Array.from({ length: 4 }).map((_, i) => (
             <div
               key={i}
-              className="h-32 animate-pulse rounded-2xl border border-white/10 bg-slate-900"
+              className="h-32 animate-pulse rounded-lg border border-line bg-panel"
             />
           ))}
         </section>
@@ -210,63 +206,63 @@ export default function DriverCockpitPage() {
         activeBus && (
           <>
             <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <div className="rounded-2xl border border-white/10 bg-slate-900 p-5">
-                <p className="flex items-center gap-1.5 text-xs text-slate-400">
+              <div className="rounded-lg border border-line bg-panel p-5">
+                <p className="flex items-center gap-1.5 text-xs text-muted">
                   <BatteryCharging
-                    className="h-4 w-4 text-emerald-400"
+                    className="h-4 w-4 text-ok"
                     aria-hidden="true"
                   />
                   State of Charge
                 </p>
                 <p
                   className={`mt-2 tabular-nums text-4xl font-black ${
-                    isLowBattery ? "text-rose-400" : "text-emerald-400"
+                    isLowBattery ? "text-bad" : "text-ok"
                   }`}
                 >
                   {activeBus.batteryPercent}%
                 </p>
-                <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-slate-800">
+                <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-inset">
                   <div
                     className={`h-full transition-all ${
-                      isLowBattery ? "bg-rose-500" : "bg-emerald-400"
+                      isLowBattery ? "bg-bad" : "bg-ok"
                     }`}
                     style={{ width: `${activeBus.batteryPercent}%` }}
                   />
                 </div>
               </div>
 
-              <div className="rounded-2xl border border-white/10 bg-slate-900 p-5">
-                <p className="flex items-center gap-1.5 text-xs text-slate-400">
+              <div className="rounded-lg border border-line bg-panel p-5">
+                <p className="flex items-center gap-1.5 text-xs text-muted">
                   <Compass
-                    className="h-4 w-4 text-sky-400"
+                    className="h-4 w-4 text-ev3"
                     aria-hidden="true"
                   />
                   Estimated Range
                 </p>
-                <p className="mt-2 tabular-nums text-4xl font-black text-white">
+                <p className="mt-2 tabular-nums text-4xl font-black text-ink">
                   {activeBus.estimatedRangeKm}{" "}
-                  <span className="text-lg font-medium text-slate-400">km</span>
+                  <span className="text-lg font-medium text-muted">km</span>
                 </p>
-                <p className="mt-2 font-mono text-xs text-slate-400">
+                <p className="mt-2 font-mono text-xs text-muted">
                   Route {activeBus.routeId} • {activeBus.driverName}
                 </p>
               </div>
 
-              <div className="rounded-2xl border border-white/10 bg-slate-900 p-5">
-                <p className="flex items-center gap-1.5 text-xs text-slate-400">
+              <div className="rounded-lg border border-line bg-panel p-5">
+                <p className="flex items-center gap-1.5 text-xs text-muted">
                   <Gauge
-                    className="h-4 w-4 text-amber-400"
+                    className="h-4 w-4 text-warn"
                     aria-hidden="true"
                   />
                   Speed &amp; Exact Load
                 </p>
-                <p className="mt-2 tabular-nums text-4xl font-black text-white">
+                <p className="mt-2 tabular-nums text-4xl font-black text-ink">
                   {activeBus.speedKmh}{" "}
-                  <span className="text-lg font-medium text-slate-400">
+                  <span className="text-lg font-medium text-muted">
                     km/h
                   </span>
                 </p>
-                <p className="mt-2 tabular-nums text-xs text-slate-300">
+                <p className="mt-2 tabular-nums text-xs text-muted">
                   {activeBus.passengerCount}/{activeBus.capacity} onboard •
                   Women:{" "}
                   <span className="text-pink-300">
@@ -275,18 +271,18 @@ export default function DriverCockpitPage() {
                 </p>
               </div>
 
-              <div className="rounded-2xl border border-white/10 bg-slate-900 p-5">
-                <p className="flex items-center gap-1.5 text-xs text-slate-400">
+              <div className="rounded-lg border border-line bg-panel p-5">
+                <p className="flex items-center gap-1.5 text-xs text-muted">
                   <Navigation
-                    className="h-4 w-4 text-emerald-400"
+                    className="h-4 w-4 text-ok"
                     aria-hidden="true"
                   />
                   Next Stop &amp; Delay
                 </p>
-                <p className="mt-2 text-xl font-bold text-white">
+                <p className="mt-2 text-xl font-bold text-ink">
                   {activeBus.nextStopName}
                 </p>
-                <p className="mt-2 font-mono text-xs text-emerald-300">
+                <p className="mt-2 font-mono text-xs text-ok">
                   ETA {activeBus.etaMinutes} min
                   {(activeBus.delayMins ?? 0) > 0
                     ? ` (+${activeBus.delayMins}m traffic)`
@@ -295,22 +291,22 @@ export default function DriverCockpitPage() {
               </div>
             </section>
 
-            <section className="rounded-2xl border border-white/10 bg-slate-900/85 p-4 sm:p-5">
+            <section className="rounded-lg border border-line bg-panel p-4 sm:p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h2 className="flex items-center gap-2 text-sm font-bold text-white">
+                  <h2 className="flex items-center gap-2 text-sm font-bold text-ink">
                     <TrafficCone
-                      className="h-4 w-4 text-amber-400"
+                      className="h-4 w-4 text-warn"
                       aria-hidden="true"
                     />
                     1-Tap Traffic Ahead Broadcast ({activeBus.fleetNumber})
                   </h2>
-                  <p className="text-xs text-slate-400">
+                  <p className="text-xs text-muted">
                     Updates live map warning segments and Commuter ETAs across
                     Karachi in &lt;1.5s.
                   </p>
                 </div>
-                <span className="rounded-lg border border-white/10 bg-slate-950 px-2.5 py-1 font-mono text-xs text-slate-200">
+                <span className="rounded-lg border border-line bg-paper px-2.5 py-1 font-mono text-xs text-ink">
                   Current: {activeBus.trafficAhead ?? "clear"} (+
                   {activeBus.delayMins ?? 0}m)
                 </span>
@@ -329,7 +325,7 @@ export default function DriverCockpitPage() {
                       className={`min-h-[48px] rounded-xl border px-3 py-3 text-xs font-extrabold transition active:scale-[0.97] disabled:opacity-50 ${
                         isActive
                           ? ctrl.activeStyle
-                          : "border-white/10 bg-slate-950 text-slate-300 hover:border-white/25"
+                          : "border-line bg-paper text-muted hover:border-line"
                       }`}
                     >
                       {updatingTraffic === ctrl.level
@@ -344,19 +340,19 @@ export default function DriverCockpitPage() {
         )
       )}
 
-      <section className="rounded-2xl border border-white/10 bg-slate-900/85 p-4 sm:p-5">
+      <section className="rounded-lg border border-line bg-panel p-4 sm:p-5">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-base font-bold text-white">
+            <h2 className="text-base font-bold text-ink">
               Haversine Nearest Active Chargers
             </h2>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-muted">
               Filters out Offline / full depots and prioritizes Solar_Backup
               hubs during K-Electric outages.
             </p>
           </div>
           {activeBus?.assignedDepotId && (
-            <span className="rounded-xl border border-emerald-500/30 bg-emerald-500/15 px-3 py-1 font-mono text-xs text-emerald-300">
+            <span className="rounded-xl border border-ok/30 bg-ok/10 px-3 py-1 font-mono text-xs text-ok">
               Assigned: {activeBus.assignedDepotId}
             </span>
           )}
@@ -367,7 +363,7 @@ export default function DriverCockpitPage() {
             Array.from({ length: 2 }).map((_, i) => (
               <div
                 key={i}
-                className="h-36 animate-pulse rounded-2xl border border-white/10 bg-slate-950/70"
+                className="h-36 animate-pulse rounded-lg border border-line bg-paper"
               />
             ))
           ) : (
@@ -377,45 +373,45 @@ export default function DriverCockpitPage() {
               return (
                 <div
                   key={depot.id}
-                  className={`flex flex-col justify-between gap-4 rounded-2xl border p-4 ${
+                  className={`flex flex-col justify-between gap-4 rounded-lg border p-4 ${
                     recommended && isSolarBackup
-                      ? "border-amber-400 bg-amber-500/10"
+                      ? "border-warn bg-warn/10"
                       : recommended
-                        ? "border-emerald-400 bg-emerald-500/10"
-                        : "border-white/10 bg-slate-950/75"
+                        ? "border-ok bg-ok/10"
+                        : "border-line bg-paper"
                   }`}
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="text-sm font-bold text-white">
+                        <h3 className="text-sm font-bold text-ink">
                           {depot.name}
                         </h3>
                         {isSolarBackup ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-400/20 px-2 py-0.5 text-[10px] font-bold text-amber-300">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-warn/15 px-2 py-0.5 text-[11px] font-bold text-warn">
                             <Sun className="h-3 w-3" aria-hidden="true" />
                             Solar_Backup
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-400/20 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-ok/15 px-2 py-0.5 text-[11px] font-bold text-ok">
                             <Zap className="h-3 w-3" aria-hidden="true" />
                             KE_Grid
                           </span>
                         )}
                         {recommended && (
-                          <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-slate-950">
+                          <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-bold text-on-accent">
                             RECOMMENDED
                           </span>
                         )}
                       </div>
-                      <p className="mt-1 text-xs text-slate-300">{reason}</p>
+                      <p className="mt-1 text-xs text-muted">{reason}</p>
                     </div>
 
                     <div className="shrink-0 text-right font-mono">
-                      <p className="tabular-nums text-lg font-bold text-white">
+                      <p className="tabular-nums text-lg font-bold text-ink">
                         {distanceKm} km
                       </p>
-                      <p className="tabular-nums text-[11px] text-slate-400">
+                      <p className="tabular-nums text-[11px] text-muted">
                         {depot.availableChargers}/{depot.totalChargers} chargers
                       </p>
                     </div>
@@ -428,7 +424,7 @@ export default function DriverCockpitPage() {
                       activeBus?.assignedDepotId === depot.id
                     }
                     onClick={() => handleReserve(depot.id, depot.name)}
-                    className="min-h-[48px] w-full rounded-xl bg-emerald-400 py-2.5 text-xs font-extrabold text-slate-950 transition hover:bg-emerald-300 active:scale-[0.98] disabled:opacity-50"
+                    className="min-h-[48px] w-full rounded-xl bg-ok py-2.5 text-xs font-extrabold text-on-accent transition hover:bg-ok active:scale-[0.98] disabled:opacity-50"
                   >
                     {activeBus?.assignedDepotId === depot.id
                       ? "Charger Reserved & Rerouting"
@@ -442,7 +438,7 @@ export default function DriverCockpitPage() {
           )}
 
           {!depotsLoading && rankedDepots.length === 0 && (
-            <p className="text-xs text-rose-300">
+            <p className="text-xs text-bad">
               No active charging depots currently available. Restore a depot in
               /depot Simulator.
             </p>

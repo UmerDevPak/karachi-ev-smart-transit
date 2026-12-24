@@ -1,5 +1,6 @@
 "use client";
 
+import PageHeader from "@/components/ui/PageHeader";
 import React, { useEffect, useRef, useState } from "react";
 import {
   BatteryWarning,
@@ -38,17 +39,17 @@ const TRAFFIC_OPTIONS: readonly {
   {
     level: "clear",
     label: "Clear",
-    activeStyle: "border-emerald-400 bg-emerald-400 text-slate-950",
+    activeStyle: "border-ok bg-ok text-on-accent",
   },
   {
     level: "moderate",
     label: "Mod +5m",
-    activeStyle: "border-amber-400 bg-amber-400 text-slate-950",
+    activeStyle: "border-warn bg-warn text-on-accent",
   },
   {
     level: "heavy_gridlock",
     label: "Gridlock +12m",
-    activeStyle: "border-rose-500 bg-rose-500 text-white",
+    activeStyle: "border-bad bg-bad text-ink",
   },
 ];
 
@@ -183,16 +184,11 @@ export default function DepotAdminSimulatorPage() {
 
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-3.5 py-4 sm:gap-6 sm:px-6 sm:py-6">
-      <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/10 bg-slate-900/85 p-4 sm:p-5">
-        <div>
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-rose-400 sm:text-xs">
-            DEPOT ADMIN &amp; LIVE JUDGE SIMULATOR
-          </p>
-          <h1 className="mt-1 text-xl font-bold text-white sm:text-2xl">
-            Mehran Depot Outage, Traffic &amp; 1500ms GPS Control
-          </h1>
-        </div>
-
+      <PageHeader
+        title="Depot control"
+        description="Switch depot power, move the fleet and set up demo situations."
+        accent="border-bad"
+      >
         <div className="flex w-full flex-col gap-2.5 sm:w-auto sm:flex-row">
           <button
             type="button"
@@ -210,8 +206,8 @@ export default function DepotAdminSimulatorPage() {
             }}
             className={`inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold transition active:scale-[0.97] ${
               simRunning
-                ? "bg-amber-400 text-slate-950 hover:bg-amber-300"
-                : "bg-emerald-400 text-slate-950 hover:bg-emerald-300"
+                ? "bg-warn text-on-accent hover:bg-warn"
+                : "bg-ok text-on-accent hover:bg-ok"
             }`}
           >
             {simRunning ? (
@@ -231,7 +227,7 @@ export default function DepotAdminSimulatorPage() {
             type="button"
             disabled={resetting}
             onClick={handleResetDemo}
-            className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-white/15 bg-slate-950 px-4 py-2.5 text-xs font-bold text-white transition hover:border-rose-400 hover:text-rose-200 active:scale-[0.97] disabled:opacity-50"
+            className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-line bg-paper px-4 py-2.5 text-xs font-bold text-ink transition hover:border-bad hover:text-bad active:scale-[0.97] disabled:opacity-50"
           >
             <RotateCcw
               className={`h-4 w-4 ${resetting ? "animate-spin" : ""}`}
@@ -240,19 +236,19 @@ export default function DepotAdminSimulatorPage() {
             <span>{resetting ? "Resetting..." : "Reset Demo Database"}</span>
           </button>
         </div>
-      </header>
+      </PageHeader>
 
       {statusMsg && (
         <div
           className={`flex items-center gap-2 rounded-xl border px-4 py-3 text-xs font-medium ${
             statusMsg.type === "err"
-              ? "border-rose-500/40 bg-rose-500/15 text-rose-200"
-              : "border-emerald-500/40 bg-emerald-500/15 text-emerald-200"
+              ? "border-bad/40 bg-bad/10 text-bad"
+              : "border-ok/40 bg-ok/10 text-ok"
           }`}
         >
           <CheckCircle2
             className={`h-4 w-4 shrink-0 ${
-              statusMsg.type === "err" ? "text-rose-400" : "text-emerald-400"
+              statusMsg.type === "err" ? "text-bad" : "text-ok"
             }`}
             aria-hidden="true"
           />
@@ -261,8 +257,8 @@ export default function DepotAdminSimulatorPage() {
       )}
 
       <section className="space-y-3">
-        <h2 className="flex items-center gap-2 text-sm font-bold text-white">
-          <Zap className="h-4 w-4 text-amber-400" aria-hidden="true" />
+        <h2 className="flex items-center gap-2 text-sm font-bold text-ink">
+          <Zap className="h-4 w-4 text-warn" aria-hidden="true" />
           Charging Depots &amp; K-Electric Grid Outage Simulator
         </h2>
 
@@ -271,32 +267,32 @@ export default function DepotAdminSimulatorPage() {
             ? Array.from({ length: 2 }).map((_, i) => (
                 <div
                   key={i}
-                  className="h-40 animate-pulse rounded-2xl border border-white/10 bg-slate-900/80"
+                  className="h-40 animate-pulse rounded-lg border border-line bg-panel"
                 />
               ))
             : depots.map((depot) => (
                 <div
                   key={depot.id}
-                  className={`rounded-2xl border p-4 sm:p-5 ${
+                  className={`rounded-lg border p-4 sm:p-5 ${
                     depot.powerSource === "Offline"
-                      ? "border-rose-500/50 bg-rose-950/30"
+                      ? "border-bad/50 bg-bad/10"
                       : depot.powerSource === "Solar_Backup"
-                        ? "border-amber-500/40 bg-amber-950/20"
-                        : "border-white/10 bg-slate-900/80"
+                        ? "border-warn/40 bg-warn/10"
+                        : "border-line bg-panel"
                   }`}
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <h3 className="text-base font-bold text-white">
+                      <h3 className="text-base font-bold text-ink">
                         {depot.name}
                       </h3>
-                      <p className="mt-1 font-mono text-xs text-slate-300">
+                      <p className="mt-1 font-mono text-xs text-muted">
                         Chargers: {depot.availableChargers}/
                         {depot.totalChargers} • {depot.gridVoltageKv} kV • Solar{" "}
                         {depot.solarReservePct}%
                       </p>
                     </div>
-                    <span className="shrink-0 rounded-lg bg-slate-950 px-2.5 py-1 font-mono text-xs font-bold text-slate-200">
+                    <span className="shrink-0 rounded-lg bg-paper px-2.5 py-1 font-mono text-xs font-bold text-ink">
                       {depot.powerSource}
                     </span>
                   </div>
@@ -307,10 +303,10 @@ export default function DepotAdminSimulatorPage() {
                       const key = `depot-${depot.id}-${source}`;
                       const activeStyle =
                         source === "KE_Grid"
-                          ? "border-emerald-400 bg-emerald-400 text-slate-950"
+                          ? "border-ok bg-ok text-on-accent"
                           : source === "Solar_Backup"
-                            ? "border-amber-400 bg-amber-400 text-slate-950"
-                            : "border-rose-500 bg-rose-500 text-white";
+                            ? "border-warn bg-warn text-on-accent"
+                            : "border-bad bg-bad text-ink";
 
                       return (
                         <button
@@ -323,7 +319,7 @@ export default function DepotAdminSimulatorPage() {
                           className={`inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl border px-2 py-2 text-xs font-bold transition active:scale-[0.97] disabled:opacity-50 ${
                             isActive
                               ? activeStyle
-                              : "border-white/10 bg-slate-950 text-slate-300 hover:border-white/25"
+                              : "border-line bg-paper text-muted hover:border-line"
                           }`}
                         >
                           {source === "Solar_Backup" && (
@@ -351,8 +347,8 @@ export default function DepotAdminSimulatorPage() {
       </section>
 
       <section className="space-y-3">
-        <h2 className="flex items-center gap-2 text-sm font-bold text-white">
-          <Bus className="h-4 w-4 text-emerald-400" aria-hidden="true" />
+        <h2 className="flex items-center gap-2 text-sm font-bold text-ink">
+          <Bus className="h-4 w-4 text-ok" aria-hidden="true" />
           Live Fleet Battery, Traffic Ahead &amp; Hybrid Fallback Dispatch
         </h2>
 
@@ -361,7 +357,7 @@ export default function DepotAdminSimulatorPage() {
             ? Array.from({ length: 2 }).map((_, i) => (
                 <div
                   key={i}
-                  className="h-56 animate-pulse rounded-2xl border border-white/10 bg-slate-900/80"
+                  className="h-56 animate-pulse rounded-lg border border-line bg-panel"
                 />
               ))
             : buses.map((bus) => {
@@ -370,29 +366,29 @@ export default function DepotAdminSimulatorPage() {
                 return (
                   <div
                     key={bus.id}
-                    className="rounded-2xl border border-white/10 bg-slate-900/80 p-4 sm:p-5"
+                    className="rounded-lg border border-line bg-panel p-4 sm:p-5"
                   >
                     <div className="flex items-center justify-between gap-3">
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-mono text-base font-bold text-white">
+                          <span className="font-mono text-base font-bold text-ink">
                             {bus.fleetNumber}
                           </span>
-                          <span className="rounded-md bg-white/10 px-2 py-0.5 font-mono text-xs text-slate-200">
+                          <span className="rounded-md bg-inset px-2 py-0.5 font-mono text-xs text-ink">
                             {bus.routeId}
                           </span>
-                          <span className="rounded-md bg-slate-950 px-2 py-0.5 font-mono text-[11px] text-slate-300">
+                          <span className="rounded-md bg-paper px-2 py-0.5 font-mono text-[11px] text-muted">
                             {bus.passengerCount}/{bus.capacity} pax
                           </span>
                         </div>
-                        <p className="mt-1 text-xs text-slate-400">
+                        <p className="mt-1 text-xs text-muted">
                           Next: {bus.nextStopName} • Status: {bus.activeStatus}
                         </p>
                       </div>
 
                       <span
                         className={`inline-flex shrink-0 items-center gap-1 tabular-nums font-mono text-lg font-extrabold ${
-                          isLow ? "text-rose-400" : "text-emerald-400"
+                          isLow ? "text-bad" : "text-ok"
                         }`}
                       >
                         {isLow && (
@@ -405,7 +401,7 @@ export default function DepotAdminSimulatorPage() {
                       </span>
                     </div>
 
-                    <label className="mt-4 block text-xs text-slate-400">
+                    <label className="mt-4 block text-xs text-muted">
                       Drag Battery % (drops &lt;25% trigger Driver emergency
                       alert)
                       <input
@@ -419,14 +415,14 @@ export default function DepotAdminSimulatorPage() {
                             Number(e.target.value)
                           )
                         }
-                        className="mt-2 h-8 w-full cursor-pointer accent-emerald-400"
+                        className="mt-2 h-8 w-full cursor-pointer accent-ok"
                       />
                     </label>
 
                     <div className="mt-3">
-                      <p className="mb-1.5 flex items-center gap-1 text-[11px] font-medium text-slate-400">
+                      <p className="mb-1.5 flex items-center gap-1 text-[11px] font-medium text-muted">
                         <TrafficCone
-                          className="h-3.5 w-3.5 text-amber-400"
+                          className="h-3.5 w-3.5 text-warn"
                           aria-hidden="true"
                         />
                         Traffic Ahead Simulator
@@ -447,7 +443,7 @@ export default function DepotAdminSimulatorPage() {
                               className={`min-h-[44px] rounded-xl border px-2 py-2 text-xs font-bold transition active:scale-[0.97] disabled:opacity-50 ${
                                 isActive
                                   ? opt.activeStyle
-                                  : "border-white/10 bg-slate-950 text-slate-300 hover:border-white/25"
+                                  : "border-line bg-paper text-muted hover:border-line"
                               }`}
                             >
                               {pendingActionId === tKey
@@ -460,7 +456,7 @@ export default function DepotAdminSimulatorPage() {
                     </div>
 
                     <div className="mt-4 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-                      <span className="text-xs text-slate-400">
+                      <span className="text-xs text-muted">
                         Range: {bus.estimatedRangeKm} km • Women:{" "}
                         {bus.womenSeatsAvailable ?? 0}/12
                       </span>
@@ -475,8 +471,8 @@ export default function DepotAdminSimulatorPage() {
                         }
                         className={`min-h-[48px] rounded-xl border px-3.5 py-2 text-xs font-bold transition active:scale-[0.97] disabled:opacity-50 ${
                           bus.isHybridFallback
-                            ? "border-amber-400 bg-amber-400 text-slate-950"
-                            : "border-white/15 bg-slate-950 text-slate-200 hover:border-amber-400/50"
+                            ? "border-warn bg-warn text-on-accent"
+                            : "border-line bg-paper text-ink hover:border-warn/50"
                         }`}
                       >
                         {pendingActionId === hybridKey

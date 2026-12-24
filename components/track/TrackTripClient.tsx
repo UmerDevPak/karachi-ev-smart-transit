@@ -63,17 +63,17 @@ const GUARDIAN_CHIPS: readonly {
   {
     reply: "on_my_way",
     label: "On My Way 🛵",
-    activeClass: "border-cyan-400 bg-cyan-400 text-slate-950",
+    activeClass: "border-ev3 bg-ev3 text-on-accent",
   },
   {
     reply: "waiting_at_stop",
     label: "Waiting at Stop Gate 📍",
-    activeClass: "border-emerald-400 bg-emerald-400 text-slate-950",
+    activeClass: "border-ok bg-ok text-on-accent",
   },
   {
     reply: "delayed_3m",
     label: "Running 3m Late ⏳",
-    activeClass: "border-amber-400 bg-amber-400 text-slate-950",
+    activeClass: "border-warn bg-warn text-on-accent",
   },
 ];
 
@@ -207,8 +207,8 @@ export default function TrackTripClient() {
   if (loading) {
     return (
       <main className="mx-auto flex min-h-[60vh] max-w-4xl items-center justify-center px-6">
-        <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-slate-900 px-5 py-4 text-sm text-slate-300">
-          <Radar className="h-5 w-5 animate-spin text-cyan-400" />
+        <div className="flex items-center gap-3 rounded-lg border border-line bg-panel px-5 py-4 text-sm text-muted">
+          <Radar className="h-5 w-5 animate-spin text-ev3" />
           <span>Connecting to Safar-Guard Live Pickup Radar...</span>
         </div>
       </main>
@@ -218,11 +218,11 @@ export default function TrackTripClient() {
   if (error || !trip) {
     return (
       <main className="mx-auto flex max-w-3xl flex-col gap-4 px-6 py-12">
-        <div className="rounded-2xl border border-rose-500/40 bg-rose-950/40 p-6">
-          <h1 className="text-lg font-bold text-white">
+        <div className="rounded-lg border border-bad/40 bg-bad/10 p-6">
+          <h1 className="text-lg font-bold text-ink">
             Safar-Guard Trip Not Found
           </h1>
-          <p className="mt-1 text-xs text-rose-200">
+          <p className="mt-1 text-xs text-bad">
             {error ??
               `Trip ID "${tripId ?? ""}" was not found. Start a Live Guardian Alert from /app or /conductor.`}
           </p>
@@ -233,20 +233,20 @@ export default function TrackTripClient() {
 
   return (
     <main className="mx-auto flex w-full max-w-5xl flex-col gap-5 px-4 py-6 sm:px-6">
-      <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-cyan-500/30 bg-slate-900/90 p-5">
+      <header className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-ev3/30 bg-panel p-5">
         <div>
-          <p className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-cyan-300">
+          <p className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-ev3">
             <Radar className="h-3.5 w-3.5" aria-hidden="true" />
             Safar-Guard • Zero-Login Relative Pickup Portal
           </p>
-          <h1 className="mt-1 text-2xl font-bold text-white">
+          <h1 className="mt-1 text-2xl font-bold text-ink">
             Tracking {trip.passengerName}
           </h1>
-          <p className="text-xs text-slate-400">
-            Guardian: <strong className="text-slate-200">{trip.guardianName}</strong>{" "}
-            • Bus <span className="font-mono text-emerald-300">{trip.busId}</span>{" "}
+          <p className="text-xs text-muted">
+            Guardian: <strong className="text-ink">{trip.guardianName}</strong>{" "}
+            • Bus <span className="font-mono text-ok">{trip.busId}</span>{" "}
             ({trip.routeId}) • Pickup:{" "}
-            <strong className="text-cyan-300">{trip.destinationStop}</strong>
+            <strong className="text-ev3">{trip.destinationStop}</strong>
           </p>
         </div>
 
@@ -255,14 +255,14 @@ export default function TrackTripClient() {
           onClick={handleEnableAudio}
           className={`inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-bold transition active:scale-[0.97] sm:w-auto ${
             audioEnabled
-              ? "border-emerald-400/50 bg-emerald-500/15 text-emerald-200"
-              : "border-amber-400/50 bg-amber-400/15 text-amber-200 hover:bg-amber-400/25"
+              ? "border-ok/50 bg-ok/10 text-ok"
+              : "border-warn/50 bg-warn/10 text-warn hover:bg-warn/15"
           }`}
         >
           {audioEnabled ? (
-            <Volume2 className="h-4 w-4 text-emerald-400" aria-hidden="true" />
+            <Volume2 className="h-4 w-4 text-ok" aria-hidden="true" />
           ) : (
-            <Bell className="h-4 w-4 text-amber-300" aria-hidden="true" />
+            <Bell className="h-4 w-4 text-warn" aria-hidden="true" />
           )}
           <span>
             {audioEnabled ? "Audio Chime Armed 🔔" : "Enable Audio & Alerts 🔔"}
@@ -275,25 +275,25 @@ export default function TrackTripClient() {
         <motion.section
           initial={shouldReduceMotion ? false : { opacity: 0, y: -6 }}
           animate={{ opacity: 1, y: 0 }}
-          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-500/40 bg-emerald-950/50 p-5"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-ok/40 bg-ok/10 p-5"
         >
           <div className="flex items-start gap-3">
             <ShieldCheck
-              className="mt-0.5 h-6 w-6 shrink-0 text-emerald-400"
+              className="mt-0.5 h-6 w-6 shrink-0 text-ok"
               aria-hidden="true"
             />
             <div>
-              <p className="text-sm font-extrabold text-emerald-200">
+              <p className="text-sm font-extrabold text-ok">
                 {trip.passengerName} safely boarded {trip.busId} at{" "}
                 {trip.boardingStop} • ETA {etaMins} mins
               </p>
-              <p className="mt-0.5 text-xs text-emerald-200/80">
+              <p className="mt-0.5 text-xs text-ok">
                 Currently {stopsAway} stops away from {trip.destinationStop}.
                 Audio alert will ring automatically at &le;2 stops.
               </p>
             </div>
           </div>
-          <span className="rounded-xl bg-emerald-400 px-3 py-1 font-mono text-xs font-extrabold text-slate-950">
+          <span className="rounded-xl bg-ok px-3 py-1 font-mono text-xs font-extrabold text-on-accent">
             ABOARD
           </span>
         </motion.section>
@@ -303,26 +303,26 @@ export default function TrackTripClient() {
         <motion.section
           initial={shouldReduceMotion ? false : { opacity: 0, scale: 0.98 }}
           animate={{ opacity: 1, scale: 1 }}
-          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-amber-400 bg-amber-950/60 p-5 shadow-lg shadow-amber-950/50"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border-2 border-warn bg-warn/10 p-5 shadow-lg "
         >
           <div className="flex items-start gap-3">
             <BellRing
-              className="mt-0.5 h-7 w-7 shrink-0 animate-bounce text-amber-300"
+              className="mt-0.5 h-7 w-7 shrink-0 animate-bounce text-warn"
               aria-hidden="true"
             />
             <div>
-              <p className="text-base font-black text-amber-200">
+              <p className="text-base font-black text-warn">
                 PICKUP ALERT: {trip.passengerName} is{" "}
                 {Math.max(1, stopsAway)} stops away from {trip.destinationStop}{" "}
                 (~3-4 mins)! Leave now for pickup.
               </p>
-              <p className="mt-1 text-xs text-amber-100/80">
+              <p className="mt-1 text-xs text-warn">
                 Tap &ldquo;On My Way&rdquo; or &ldquo;Waiting at Stop Gate&rdquo;
                 below so {trip.passengerName} sees you immediately.
               </p>
             </div>
           </div>
-          <span className="inline-flex items-center gap-1 rounded-xl bg-amber-400 px-3 py-1.5 font-mono text-xs font-black text-slate-950">
+          <span className="inline-flex items-center gap-1 rounded-xl bg-warn px-3 py-1.5 font-mono text-xs font-black text-on-accent">
             <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
             AUDIO ALERT
           </span>
@@ -333,55 +333,55 @@ export default function TrackTripClient() {
         <motion.section
           initial={shouldReduceMotion ? false : { opacity: 0, scale: 0.98 }}
           animate={{ opacity: 1, scale: 1 }}
-          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-cyan-400 bg-cyan-950/60 p-5 shadow-lg shadow-cyan-950/50"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border-2 border-ev3 bg-ev3/10 p-5 shadow-lg "
         >
           <div className="flex items-start gap-3">
             <MapPin
-              className="mt-0.5 h-7 w-7 shrink-0 text-cyan-300"
+              className="mt-0.5 h-7 w-7 shrink-0 text-ev3"
               aria-hidden="true"
             />
             <div>
-              <p className="text-base font-black text-cyan-100">
+              <p className="text-base font-black text-ev3">
                 {trip.busId} has arrived at {trip.destinationStop}!
               </p>
-              <p className="mt-0.5 text-xs text-cyan-200/80">
+              <p className="mt-0.5 text-xs text-ev3">
                 Meet {trip.passengerName} at the stop gate and tap Confirm Safe
                 Pickup below.
               </p>
             </div>
           </div>
-          <span className="rounded-xl bg-cyan-400 px-3 py-1.5 font-mono text-xs font-black text-slate-950">
+          <span className="rounded-xl bg-ev3 px-3 py-1.5 font-mono text-xs font-black text-on-accent">
             ARRIVED NOW
           </span>
         </motion.section>
       )}
 
       {trip.status === "picked_up" && (
-        <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-400 bg-emerald-950/60 p-5">
+        <section className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-ok bg-ok/10 p-5">
           <div className="flex items-center gap-3">
             <CheckCircle2
-              className="h-6 w-6 text-emerald-400"
+              className="h-6 w-6 text-ok"
               aria-hidden="true"
             />
             <div>
-              <p className="text-base font-bold text-emerald-100">
+              <p className="text-base font-bold text-ok">
                 Safe Pickup Confirmed for {trip.passengerName} at{" "}
                 {trip.destinationStop}!
               </p>
-              <p className="text-xs text-emerald-200/80">
+              <p className="text-xs text-ok">
                 Safar-Guard live tracking session completed.
               </p>
             </div>
           </div>
-          <span className="rounded-xl bg-emerald-400 px-3 py-1 font-mono text-xs font-extrabold text-slate-950">
+          <span className="rounded-xl bg-ok px-3 py-1 font-mono text-xs font-extrabold text-on-accent">
             PICKED UP ✅
           </span>
         </section>
       )}
 
       {toast && (
-        <div className="flex items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-4 py-2.5 text-xs font-medium text-emerald-200">
-          <CheckCircle2 className="h-4 w-4 text-emerald-400" aria-hidden="true" />
+        <div className="flex items-center gap-2 rounded-xl border border-ok/40 bg-ok/10 px-4 py-2.5 text-xs font-medium text-ok">
+          <CheckCircle2 className="h-4 w-4 text-ok" aria-hidden="true" />
           <span>{toast}</span>
         </div>
       )}
@@ -399,45 +399,45 @@ export default function TrackTripClient() {
             }
             center={bus ? [bus.lat, bus.lng] : undefined}
             zoom={13}
-            className="h-[52dvh] min-h-[340px] w-full overflow-hidden rounded-2xl border border-white/10 bg-slate-900 shadow-2xl lg:h-[420px]"
+            className="h-[52dvh] min-h-[340px] w-full overflow-hidden rounded-lg border border-line bg-panel shadow-2xl lg:h-[420px]"
           />
         </section>
 
         <aside className="space-y-4 lg:col-span-4">
-          <div className="rounded-2xl border border-white/10 bg-slate-900/90 p-4">
-            <h2 className="flex items-center gap-2 text-sm font-bold text-white">
-              <Bus className="h-4 w-4 text-emerald-400" aria-hidden="true" />
+          <div className="rounded-lg border border-line bg-panel p-4">
+            <h2 className="flex items-center gap-2 text-sm font-bold text-ink">
+              <Bus className="h-4 w-4 text-ok" aria-hidden="true" />
               Live Bus Telemetry
             </h2>
             <div className="mt-3 space-y-2 text-xs">
               <div className="flex justify-between">
-                <span className="text-slate-400">Bus / Route</span>
-                <span className="font-mono font-bold text-white">
+                <span className="text-muted">Bus / Route</span>
+                <span className="font-mono font-bold text-ink">
                   {trip.busId} ({trip.routeId})
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-400">Next Stop</span>
-                <span className="font-semibold text-emerald-300">
+                <span className="text-muted">Next Stop</span>
+                <span className="font-semibold text-ok">
                   {bus?.nextStopName ?? trip.destinationStop}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-400">Stops to Pickup</span>
-                <span className="tabular-nums font-mono font-bold text-white">
+                <span className="text-muted">Stops to Pickup</span>
+                <span className="tabular-nums font-mono font-bold text-ink">
                   {stopsAway}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-400">Estimated Arrival</span>
-                <span className="inline-flex items-center gap-1 tabular-nums font-mono font-bold text-cyan-300">
+                <span className="text-muted">Estimated Arrival</span>
+                <span className="inline-flex items-center gap-1 tabular-nums font-mono font-bold text-ev3">
                   <Clock className="h-3.5 w-3.5" aria-hidden="true" />
                   {etaMins === 0 ? "At Stop" : `~${etaMins} mins`}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-400">Traffic Ahead</span>
-                <span className="font-mono text-amber-300">
+                <span className="text-muted">Traffic Ahead</span>
+                <span className="font-mono text-warn">
                   {bus?.trafficAhead ?? "clear"}
                   {(bus?.delayMins ?? 0) > 0 ? ` (+${bus?.delayMins}m)` : ""}
                 </span>
@@ -445,11 +445,11 @@ export default function TrackTripClient() {
             </div>
           </div>
 
-          <div className="rounded-2xl border border-white/10 bg-slate-900/90 p-4">
-            <h2 className="text-sm font-bold text-white">
+          <div className="rounded-lg border border-line bg-panel p-4">
+            <h2 className="text-sm font-bold text-ink">
               1-Tap Relative Status Reply
             </h2>
-            <p className="mt-0.5 text-[11px] text-slate-400">
+            <p className="mt-0.5 text-[11px] text-muted">
               Syncs instantaneously to {trip.passengerName}&rsquo;s Commuter
               screen.
             </p>
@@ -466,7 +466,7 @@ export default function TrackTripClient() {
                     className={`min-h-[48px] w-full rounded-xl border py-3 text-xs font-extrabold transition active:scale-[0.97] disabled:opacity-50 ${
                       isActive
                         ? chip.activeClass
-                        : "border-white/15 bg-slate-950 text-slate-200 hover:border-white/30"
+                        : "border-line bg-paper text-ink hover:border-line"
                     }`}
                   >
                     {updatingReply === chip.reply ? "Sending..." : chip.label}
@@ -479,7 +479,7 @@ export default function TrackTripClient() {
               type="button"
               disabled={confirmingPickup || trip.status === "picked_up"}
               onClick={handleConfirmPickup}
-              className="mt-4 min-h-[48px] w-full rounded-xl bg-emerald-400 py-3 text-xs font-black text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-300 active:scale-[0.97] disabled:opacity-50"
+              className="mt-4 min-h-[48px] w-full rounded-xl bg-ok py-3 text-xs font-black text-on-accent shadow-lg  transition hover:bg-ok active:scale-[0.97] disabled:opacity-50"
             >
               {trip.status === "picked_up"
                 ? "Safe Pickup Confirmed ✅"

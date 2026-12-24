@@ -86,7 +86,7 @@ function createBusDivIcon(bus: BusTelemetry, isSelected: boolean): L.DivIcon {
         ? "#ef4444"
         : "#10b981";
 
-  const badgeBg = isLow ? "rgba(127,29,29,0.95)" : "rgba(2,6,23,0.94)";
+  const badgeBg = isLow ? "#8f1d14" : "#0e1a2b";
 
   const trafficChip =
     bus.trafficAhead === "heavy_gridlock"
@@ -205,7 +205,7 @@ export default function TransitMapInner({
   onSelectBus,
   center = KARACHI_CENTER,
   zoom = 12,
-  className = "h-[460px] w-full rounded-2xl overflow-hidden border border-white/10 bg-slate-900",
+  className = "h-[460px] w-full rounded-lg overflow-hidden border border-line bg-inset",
 }: TransitMapProps) {
   const visibleRoutes =
     selectedRouteId === "ALL"
@@ -230,7 +230,7 @@ export default function TransitMapInner({
       <MapContainer
         center={center}
         zoom={zoom}
-        scrollWheelZoom={true}
+        scrollWheelZoom={false}
         className="z-0 h-full w-full"
       >
         <MapFocusController center={focusCenter} />
@@ -258,23 +258,23 @@ export default function TransitMapInner({
                 center={[stop.lat, stop.lng]}
                 radius={stop.isBreezeTransfer ? 7 : 5}
                 pathOptions={{
-                  color: stop.isBreezeTransfer ? "#38bdf8" : route.colorHex,
-                  fillColor: "#020617",
+                  color: stop.isBreezeTransfer ? "#007a4d" : route.colorHex,
+                  fillColor: "#ffffff",
                   fillOpacity: 1,
                   weight: 2.5,
                 }}
               >
                 <Popup>
                   <div className="space-y-1 text-xs">
-                    <p className="font-bold text-white">{stop.name}</p>
+                    <p className="font-bold text-ink">{stop.name}</p>
                     {stop.urduName && (
-                      <p className="text-slate-300">{stop.urduName}</p>
+                      <p className="text-muted">{stop.urduName}</p>
                     )}
-                    <p className="font-mono text-slate-400">
+                    <p className="font-mono text-muted">
                       {route.code} • {stop.kmFromOrigin} km from origin
                     </p>
                     {stop.isBreezeTransfer && (
-                      <p className="font-semibold text-sky-400">
+                      <p className="font-semibold text-ok">
                         BRT Green Line Breeze Card Transfer
                       </p>
                     )}
@@ -321,10 +321,10 @@ export default function TransitMapInner({
           >
             <Popup>
               <div className="space-y-1 text-xs">
-                <p className="font-bold text-cyan-300">
+                <p className="font-bold text-ev3">
                   Safar-Guard Pickup Stop
                 </p>
-                <p className="font-semibold text-white">
+                <p className="font-semibold text-ink">
                   {pickupStopHighlight.name}
                 </p>
               </div>
@@ -340,15 +340,15 @@ export default function TransitMapInner({
           >
             <Popup>
               <div className="space-y-1 text-xs">
-                <p className="font-bold text-white">{depot.name}</p>
-                <p className="text-slate-300">
+                <p className="font-bold text-ink">{depot.name}</p>
+                <p className="text-muted">
                   Power:{" "}
                   <span className="font-semibold">{depot.powerSource}</span>
                 </p>
-                <p className="tabular-nums text-slate-300">
+                <p className="tabular-nums text-muted">
                   Chargers: {depot.availableChargers}/{depot.totalChargers} free
                 </p>
-                <p className="tabular-nums text-slate-400">
+                <p className="tabular-nums text-muted">
                   Grid: {depot.gridVoltageKv} kV • Solar: {depot.solarReservePct}%
                 </p>
               </div>
@@ -367,30 +367,30 @@ export default function TransitMapInner({
           >
             <Popup>
               <div className="space-y-1 text-xs">
-                <p className="font-bold text-white">
+                <p className="font-bold text-ink">
                   {bus.fleetNumber} ({bus.routeId})
                 </p>
-                <p className="tabular-nums text-slate-300">
+                <p className="tabular-nums text-muted">
                   Battery: {bus.batteryPercent}% ({bus.estimatedRangeKm} km) •{" "}
                   {bus.speedKmh} km/h
                 </p>
-                <p className="tabular-nums text-slate-300">
+                <p className="tabular-nums text-muted">
                   Load: {bus.passengerCount}/{bus.capacity} (
                   {bus.crowdStatus.replace("_", " ")}) • Women seats:{" "}
                   {bus.womenSeatsAvailable ?? 0}/12
                 </p>
-                <p className="text-slate-300">
+                <p className="text-muted">
                   Traffic:{" "}
                   <span className="font-semibold">
                     {bus.trafficAhead ?? "clear"}
                     {(bus.delayMins ?? 0) > 0 ? ` (+${bus.delayMins}m)` : ""}
                   </span>
                 </p>
-                <p className="text-emerald-300">
+                <p className="text-ok">
                   Next: {bus.nextStopName} ({bus.etaMinutes} min)
                 </p>
                 {bus.isHybridFallback && (
-                  <p className="font-semibold text-amber-300">
+                  <p className="font-semibold text-warn">
                     Hybrid Fallback Active
                   </p>
                 )}
@@ -400,7 +400,7 @@ export default function TransitMapInner({
         ))}
       </MapContainer>
 
-      <div className="pointer-events-none absolute bottom-3 left-3 z-[450] flex max-w-[calc(100%-24px)] flex-wrap gap-2 rounded-xl border border-white/10 bg-slate-950/90 px-2.5 py-1.5 text-[10px] font-medium text-slate-200 backdrop-blur">
+      <div className="pointer-events-none absolute bottom-3 left-3 z-[450] flex max-w-[calc(100%-24px)] flex-wrap gap-2 rounded-xl border border-line bg-panel px-2.5 py-1.5 text-[10px] font-medium text-ink">
         <span className="inline-flex items-center gap-1">
           <span className="h-2 w-2 rounded-full bg-emerald-400" />
           Clear / KE Grid
