@@ -25,6 +25,7 @@ export interface TransitMapProps {
   chargingDepots?: ChargingDepot[];
   selectedRouteId?: RouteId | "ALL";
   selectedBusId?: string | null;
+  pickupStopHighlight?: { lat: number; lng: number; name: string } | null;
   onSelectBus?: (bus: BusTelemetry) => void;
   center?: [number, number];
   zoom?: number;
@@ -138,12 +139,43 @@ function createDepotDivIcon(depot: ChargingDepot): L.DivIcon {
   });
 }
 
+function createPickupStopDivIcon(name: string): L.DivIcon {
+  const html = `
+    <div style="
+      display:inline-flex;
+      align-items:center;
+      gap:6px;
+      padding:5px 10px;
+      border-radius:9999px;
+      background:rgba(8,51,68,0.96);
+      border:2px solid #22d3ee;
+      box-shadow:0 0 0 4px rgba(34,211,238,0.22), 0 8px 20px rgba(0,0,0,0.6);
+      color:#ecfeff;
+      font-size:11px;
+      font-weight:800;
+      white-space:nowrap;
+      transform:translate(-50%,-120%);
+    ">
+      <span>📍</span>
+      <span>PICKUP: ${name}</span>
+    </div>
+  `;
+
+  return L.divIcon({
+    html,
+    className: "leaflet-div-icon",
+    iconSize: [0, 0],
+    iconAnchor: [0, 0],
+  });
+}
+
 export default function TransitMapInner({
   buses = [],
   routes = [],
   chargingDepots = [],
   selectedRouteId = "ALL",
   selectedBusId = null,
+  pickupStopHighlight = null,
   onSelectBus,
   center = KARACHI_CENTER,
   zoom = 12,
@@ -254,6 +286,24 @@ export default function TransitMapInner({
             />
           );
         })}
+
+        {pickupStopHighlight && (
+          <Marker
+            position={[pickupStopHighlight.lat, pickupStopHighlight.lng]}
+            icon={createPickupStopDivIcon(pickupStopHighlight.name)}
+          >
+            <Popup>
+              <div className="space-y-1 text-xs">
+                <p className="font-bold text-cyan-300">
+                  Safar-Guard Pickup Stop
+                </p>
+                <p className="font-semibold text-white">
+                  {pickupStopHighlight.name}
+                </p>
+              </div>
+            </Popup>
+          </Marker>
+        )}
 
         {chargingDepots.map((depot) => (
           <Marker

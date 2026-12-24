@@ -162,6 +162,29 @@ export interface CommuterPerksContext {
   fareCapUnlocked: boolean;
 }
 
+export type SharedTripStatus =
+  | "aboard"
+  | "approaching_pickup"
+  | "arrived"
+  | "picked_up";
+
+export type GuardianReply = "on_my_way" | "waiting_at_stop" | "delayed_3m";
+
+export interface SharedTrip {
+  id: string;
+  busId: string;
+  routeId: RouteId;
+  passengerName: string;
+  guardianName: string;
+  boardingStop: string;
+  destinationStop: string;
+  destinationStopIndex: number;
+  status: SharedTripStatus;
+  guardianReply?: GuardianReply;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface CopilotChatRequest {
   buses: BusTelemetry[];
   routes: TransitRoute[];

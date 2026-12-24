@@ -11,6 +11,7 @@ import { auth, db } from "@/lib/firebase";
 import type {
   BusTelemetry,
   ChargingDepot,
+  SharedTrip,
   TicketRecord,
   TransitRoute,
 } from "@/types/transit";
@@ -478,6 +479,27 @@ export async function resetDemoFirestore(): Promise<void> {
       batch.set(doc(db, "tickets", ticket.id), ticket);
     }
   });
+
+  // Baseline demo Safar-Guard trip for instant `/track/demo-trip-01` judging.
+  const demoTripRef = doc(db, "sharedTrips", "demo-trip-01");
+  const existingDemoTripSnap = await getDoc(demoTripRef);
+  const existingCreatedAt = existingDemoTripSnap.exists()
+    ? (existingDemoTripSnap.data() as SharedTrip).createdAt
+    : nowIso;
+  const demoTrip: SharedTrip = {
+    id: "demo-trip-01",
+    busId: "EV-1-01",
+    routeId: "EV-1",
+    passengerName: "Ayesha / Student Pass",
+    guardianName: "Tariq (Father)",
+    boardingStop: "Karsaz",
+    destinationStop: "FTC",
+    destinationStopIndex: 7,
+    status: "approaching_pickup",
+    createdAt: existingCreatedAt,
+    updatedAt: nowIso,
+  };
+  batch.set(demoTripRef, demoTrip);
 
   await batch.commit();
 }

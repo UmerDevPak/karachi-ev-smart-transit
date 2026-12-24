@@ -1,12 +1,16 @@
 import {
+  collection,
   doc,
+  getDocs,
+  query,
   runTransaction,
   setDoc,
   updateDoc,
+  where,
   writeBatch,
 } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
-import { calculateSmtaFarePkr } from "@/lib/haversine";
+import { calculateSmtaFarePkr, getDistanceKm } from "@/lib/haversine";
 import {
   BUS_MAX_CAPACITY,
   BUS_WOMEN_SEATS_MAX,
@@ -14,8 +18,11 @@ import {
   type ChargingDepot,
   type CrowdStatus,
   type DepotPowerSource,
+  type GuardianReply,
   type PaymentMethod,
   type RouteId,
+  type SharedTrip,
+  type SharedTripStatus,
   type TicketRecord,
   type TrafficLevel,
   type TransitRoute,
@@ -40,6 +47,161 @@ export const TRAFFIC_DELAY_MINS: Record<TrafficLevel, number> = {
   heavy_gridlock: 12,
 };
 
+/**
+ * Computes Safar-Guard trip proximity status along a route.
+ * Preserves `"arrived"` and `"picked_up"` states across simulator loop ticks.
+ */
+export function computeSharedTripStatus(
+  busStopIndex: number,
+  busLat: number,
+  busLng: number,
+  route: TransitRoute | undefined,
+  destinationStopIndex: number,
+  currentStatus?: SharedTripStatus
+): SharedTripStatus {
+  if (currentStatus === "picked_up") return "picked_up";
+  if (currentStatus === "arrived") return "arrived";
+
+  if (busStopIndex === destinationStopIndex) return "arrived";
+
+  const totalStops = route?.stops.length ?? 0;
+  const stopsAway =
+    destinationStopIndex >= busStopIndex
+      ? destinationStopIndex - busStopIndex
+      : totalStops > 0
+        ? totalStops - busStopIndex + destinationStopIndex
+        : 99;
+
+  const destStop = route?.stops[destinationStopIndex];
+  const distKm = destStop
+    ? getDistanceKm(busLat, busLng, destStop.lat, destStop.lng)
+    : 99;
+
+  if (distKm <= 0.25) return "arrived";
+  if (stopsAway <= 2 || distKm < 1.8) return "approaching_pickup";
+  return "aboard";
+}
+
+export interface StartSharedTripInput {
+  bus: BusTelemetry;
+  route: TransitRoute;
+  passengerName: string;
+  guardianName: string;
+  boardingStop?: string;
+  destinationStopIndex: number;
+}
+
+export async function startSharedTrip(
+  input: StartSharedTripInput
+): Promise<SharedTrip> {
+  const tripId = `trip-${Date.now().toString(36)}-${Math.random()
+    .toString(36)
+    .slice(2, 5)}`;
+  const nowIso = new Date().toISOString();
+
+  const safeDestIdx = Math.max(
+    0,
+    Math.min(input.route.stops.length - 1, Math.floor(input.destinationStopIndex))
+  );
+  const boardingStop =
+    input.boardingStop?.trim() ||
+    input.route.stops[input.bus.currentStopIndex]?.name ||
+    input.bus.nextStopName;
+  const destinationStop =
+    input.route.stops[safeDestIdx]?.name ?? input.route.destination;
+
+  const status = computeSharedTripStatus(
+    input.bus.currentStopIndex,
+    input.bus.lat,
+    input.bus.lng,
+    input.route,
+    safeDestIdx
+  );
+
+  const trip: SharedTrip = {
+    id: tripId,
+    busId: input.bus.id,
+    routeId: input.route.id,
+    passengerName: input.passengerName.trim() || "Ayesha / Student Pass",
+    guardianName: input.guardianName.trim() || "Tariq (Father)",
+    boardingStop,
+    destinationStop,
+    destinationStopIndex: safeDestIdx,
+    status,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  };
+
+  await setDoc(doc(db, "sharedTrips", tripId), trip);
+  return trip;
+}
+
+export async function updateGuardianReply(
+  tripId: string,
+  reply: GuardianReply
+): Promise<void> {
+  await updateDoc(doc(db, "sharedTrips", tripId), {
+    guardianReply: reply,
+    updatedAt: new Date().toISOString(),
+  });
+}
+
+export async function markTripPickedUp(tripId: string): Promise<void> {
+  await updateDoc(doc(db, "sharedTrips", tripId), {
+    status: "picked_up",
+    updatedAt: new Date().toISOString(),
+  });
+}
+
+/**
+ * Syncs all active `sharedTrips` for a single bus using a single-field
+ * `where("busId", "==", busId)` query (no composite index required).
+ */
+export async function syncSharedTripsForBusState(
+  busId: string,
+  stopIndex: number,
+  lat: number,
+  lng: number,
+  route?: TransitRoute
+): Promise<void> {
+  try {
+    const snap = await getDocs(
+      query(collection(db, "sharedTrips"), where("busId", "==", busId))
+    );
+    if (snap.empty) return;
+
+    const nowIso = new Date().toISOString();
+    const batch = writeBatch(db);
+    let pending = 0;
+
+    for (const d of snap.docs) {
+      const trip = d.data() as SharedTrip;
+      if (trip.status === "picked_up" || trip.status === "arrived") continue;
+      const nextStatus = computeSharedTripStatus(
+        stopIndex,
+        lat,
+        lng,
+        route,
+        trip.destinationStopIndex,
+        trip.status
+      );
+      if (nextStatus !== trip.status) {
+        batch.update(doc(db, "sharedTrips", trip.id), {
+          status: nextStatus,
+          updatedAt: nowIso,
+        });
+        pending += 1;
+      }
+    }
+
+    if (pending > 0) {
+      await batch.commit();
+    }
+  } catch {
+    // Non-blocking sync so primary bus/ticket writes always succeed.
+  }
+}
+
 export interface IssueTicketInput {
   routeId: RouteId;
   busId: string;
@@ -49,6 +211,7 @@ export interface IssueTicketInput {
   paymentMethod: PaymentMethod;
   breezeCardId?: string;
   isOffPeak?: boolean;
+  route?: TransitRoute;
 }
 
 export async function issueTicket(
@@ -79,6 +242,8 @@ export async function issueTicket(
   await setDoc(doc(db, "tickets", ticketId), record);
 
   // Auto-increment passengerCount & auto-sync crowdStatus on the bus.
+  let syncedBusState: { stopIndex: number; lat: number; lng: number } | null =
+    null;
   const busRef = doc(db, "buses", input.busId);
   await runTransaction(db, async (tx) => {
     const busSnap = await tx.get(busRef);
@@ -95,6 +260,12 @@ export async function issueTicket(
           ? Math.max(0, currentWomen - 1)
           : currentWomen;
 
+    syncedBusState = {
+      stopIndex: bus.currentStopIndex,
+      lat: bus.lat,
+      lng: bus.lng,
+    };
+
     tx.update(busRef, {
       passengerCount: nextCount,
       crowdStatus: nextCrowd,
@@ -102,6 +273,23 @@ export async function issueTicket(
       updatedAt: nowIso,
     });
   });
+
+  // Sync active Safar-Guard trips when QR_Wallet or Breeze_Card_Tap boarding occurs.
+  if (
+    syncedBusState &&
+    (input.paymentMethod === "QR_Wallet" ||
+      input.paymentMethod === "Breeze_Card_Tap")
+  ) {
+    const state: { stopIndex: number; lat: number; lng: number } =
+      syncedBusState;
+    await syncSharedTripsForBusState(
+      input.busId,
+      state.stopIndex,
+      state.lat,
+      state.lng,
+      input.route
+    );
+  }
 
   // Credit GreenMiles & Weekly Fare Cap perks on the signed-in user's profile.
   if (auth.currentUser) {
@@ -114,8 +302,12 @@ export async function issueTicket(
         const nextRides = (profile.weeklyRideCount ?? 0) + 1;
         const pointsEarned = input.isOffPeak ? 25 : 15;
         const nextPoints = (profile.greenPoints ?? 0) + pointsEarned;
-        const co2Earned = Math.max(0.8, Math.round(input.distanceKm * 0.14 * 10) / 10);
-        const nextCo2 = Math.round(((profile.co2SavedKg ?? 0) + co2Earned) * 10) / 10;
+        const co2Earned = Math.max(
+          0.8,
+          Math.round(input.distanceKm * 0.14 * 10) / 10
+        );
+        const nextCo2 =
+          Math.round(((profile.co2SavedKg ?? 0) + co2Earned) * 10) / 10;
 
         tx.update(userRef, {
           weeklyRideCount: nextRides,
@@ -276,7 +468,8 @@ export async function toggleHybridFallback(
 }
 
 /**
- * Advances active buses smoothly along their assigned TransitRoute stops.
+ * Advances active buses smoothly along their assigned TransitRoute stops
+ * and updates any active Safar-Guard `sharedTrips` proximity statuses.
  * Designed to run at >= 1500ms intervals per AGENTS.md Blaze throttle guardrails.
  */
 export async function stepBusesAlongRoutes(
@@ -290,7 +483,13 @@ export async function stepBusesAlongRoutes(
 
   const nowIso = new Date().toISOString();
   const batch = writeBatch(db);
-  let updatesCount = 0;
+  const stepped: {
+    id: string;
+    nextIdx: number;
+    lat: number;
+    lng: number;
+    route: TransitRoute;
+  }[] = [];
 
   for (const bus of buses) {
     if (bus.activeStatus === "maintenance") continue;
@@ -303,12 +502,11 @@ export async function stepBusesAlongRoutes(
     const upcomingStop = route.stops[(nextIdx + 1) % route.stops.length];
 
     const nextBattery = Math.max(5, bus.batteryPercent - 1);
-    const nextStatus =
-      bus.isHybridFallback
-        ? "fallback_dispatched"
-        : nextBattery < 25
-          ? "charging_needed"
-          : "on_route";
+    const nextStatus = bus.isHybridFallback
+      ? "fallback_dispatched"
+      : nextBattery < 25
+        ? "charging_needed"
+        : "on_route";
 
     const baseEta = 3 + (nextIdx % 4);
     const delayMins = bus.delayMins ?? 0;
@@ -331,10 +529,22 @@ export async function stepBusesAlongRoutes(
       activeStatus: nextStatus,
       updatedAt: nowIso,
     });
-    updatesCount += 1;
+
+    stepped.push({
+      id: bus.id,
+      nextIdx,
+      lat: targetStop.lat,
+      lng: targetStop.lng,
+      route,
+    });
   }
 
-  if (updatesCount > 0) {
+  if (stepped.length > 0) {
     await batch.commit();
+    await Promise.all(
+      stepped.map((s) =>
+        syncSharedTripsForBusState(s.id, s.nextIdx, s.lat, s.lng, s.route)
+      )
+    );
   }
 }

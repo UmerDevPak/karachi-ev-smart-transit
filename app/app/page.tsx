@@ -18,6 +18,7 @@ import {
   Zap,
 } from "lucide-react";
 import CopilotDrawer from "@/components/chat/CopilotDrawer";
+import SafarGuardCard from "@/components/commuter/SafarGuardCard";
 import TransitMapClient from "@/components/map/TransitMapClient";
 import BrtConstructionTracker from "@/components/ui/BrtConstructionTracker";
 import { useAuth } from "@/context/AuthContext";
@@ -236,6 +237,8 @@ export default function CommuterAppPage() {
             onSelectBus={(b) => setSelectedBusId(b.id)}
             className="h-[460px] w-full rounded-2xl overflow-hidden border border-white/10 bg-slate-900 shadow-2xl"
           />
+
+          <SafarGuardCard buses={buses} routes={routes} />
 
           <div className="grid gap-3 sm:grid-cols-2">
             {depots.map((depot) => (

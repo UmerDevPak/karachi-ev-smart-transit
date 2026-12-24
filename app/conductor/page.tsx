@@ -1,22 +1,31 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import Link from "next/link";
 import {
   Award,
   Banknote,
   CheckCircle2,
   CreditCard,
+  ExternalLink,
   QrCode,
+  Radar,
   Receipt,
   UserMinus,
   Users,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
-import { useBuses, useRoutes, useTickets } from "@/hooks/useTransitData";
+import {
+  useBuses,
+  useBusSharedTrips,
+  useRoutes,
+  useTickets,
+} from "@/hooks/useTransitData";
 import { calculateSmtaFarePkr } from "@/lib/haversine";
 import {
   decrementBusPassenger,
   issueTicket,
+  startSharedTrip,
   updateBusCrowdStatus,
 } from "@/lib/transitActions";
 import {
@@ -89,6 +98,13 @@ export default function ConductorPosPage() {
     useState<FareAmountPKR | null>(null);
   const [breezeCardId, setBreezeCardId] = useState<string>("BRZ-KHI-2026");
   const [isOffPeak, setIsOffPeak] = useState<boolean>(true);
+  const [enableSafarGuard, setEnableSafarGuard] = useState<boolean>(true);
+  const [boardingPassengerName, setBoardingPassengerName] = useState<string>(
+    "Ayesha / Student Pass"
+  );
+  const [latestSharedTripId, setLatestSharedTripId] = useState<string | null>(
+    null
+  );
   const [issuing, setIssuing] = useState<PaymentMethod | null>(null);
   const [exiting, setExiting] = useState<boolean>(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -97,6 +113,8 @@ export default function ConductorPosPage() {
     () => buses.find((b) => b.id === selectedBusId) ?? buses[0],
     [buses, selectedBusId]
   );
+
+  const { data: busSharedTrips } = useBusSharedTrips(activeBus?.id);
 
   const activeRoute = useMemo(
     () => routes.find((r) => r.id === activeBus?.routeId) ?? routes[0],
@@ -148,6 +166,7 @@ export default function ConductorPosPage() {
     if (!activeBus || !activeRoute) return;
     setIssuing(method);
     setToast(null);
+    setLatestSharedTripId(null);
     try {
       const tkt = await issueTicket({
         routeId: activeBus.routeId,
@@ -158,10 +177,34 @@ export default function ConductorPosPage() {
         paymentMethod: method,
         breezeCardId: method === "Breeze_Card_Tap" ? breezeCardId : undefined,
         isOffPeak,
+        route: activeRoute,
       });
-      setToast(
-        `Issued Rs. ${tkt.farePkr} (${tkt.paymentMethod}) • +1 Passenger & +${isOffPeak ? 25 : 15} GreenPoints synced!`
-      );
+
+      if (
+        enableSafarGuard &&
+        (method === "QR_Wallet" || method === "Breeze_Card_Tap")
+      ) {
+        const destIdx = Math.max(
+          0,
+          stops.findIndex((s) => s.id === destStop?.id)
+        );
+        const createdTrip = await startSharedTrip({
+          bus: activeBus,
+          route: activeRoute,
+          passengerName: boardingPassengerName,
+          guardianName: "Family Guardian",
+          boardingStop: originStop?.name ?? activeRoute.origin,
+          destinationStopIndex: destIdx,
+        });
+        setLatestSharedTripId(createdTrip.id);
+        setToast(
+          `Issued Rs. ${tkt.farePkr} (${tkt.paymentMethod}) • Safar-Guard Pickup Radar activated!`
+        );
+      } else {
+        setToast(
+          `Issued Rs. ${tkt.farePkr} (${tkt.paymentMethod}) • +1 Passenger & +${isOffPeak ? 25 : 15} GreenPoints synced!`
+        );
+      }
     } catch (err) {
       setToast(err instanceof Error ? err.message : "Ticket issuance failed.");
     } finally {
@@ -226,12 +269,25 @@ export default function ConductorPosPage() {
       </header>
 
       {toast && (
-        <div className="flex items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-4 py-3 text-xs font-medium text-emerald-200">
-          <CheckCircle2
-            className="h-4 w-4 text-emerald-400"
-            aria-hidden="true"
-          />
-          <span>{toast}</span>
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-4 py-3 text-xs font-medium text-emerald-200">
+          <div className="flex items-center gap-2">
+            <CheckCircle2
+              className="h-4 w-4 text-emerald-400"
+              aria-hidden="true"
+            />
+            <span>{toast}</span>
+          </div>
+          {latestSharedTripId && (
+            <Link
+              href={`/track/${latestSharedTripId}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 rounded-lg border border-cyan-400/50 bg-cyan-500/20 px-2.5 py-1 font-bold text-cyan-200 hover:bg-cyan-500/30"
+            >
+              <span>Open Relative Radar</span>
+              <ExternalLink className="h-3 w-3" aria-hidden="true" />
+            </Link>
+          )}
         </div>
       )}
 
@@ -338,6 +394,34 @@ export default function ConductorPosPage() {
                 }`}
               >
                 {isOffPeak ? "Off-Peak Bonus (+25 pts)" : "Peak Hours (+15 pts)"}
+              </button>
+            </div>
+
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-cyan-500/25 bg-cyan-950/25 px-3 py-2.5">
+              <div className="flex items-center gap-2">
+                <Radar className="h-4 w-4 text-cyan-300" aria-hidden="true" />
+                <label className="text-[11px] text-cyan-100">
+                  Safar-Guard Boarding Pass:
+                  <input
+                    type="text"
+                    value={boardingPassengerName}
+                    onChange={(e) => setBoardingPassengerName(e.target.value)}
+                    className="ml-2 rounded-lg border border-white/10 bg-slate-950 px-2 py-1 text-xs text-white focus:border-cyan-400 focus:outline-none"
+                  />
+                </label>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEnableSafarGuard((prev) => !prev)}
+                className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                  enableSafarGuard
+                    ? "border-cyan-400 bg-cyan-400 text-slate-950"
+                    : "border-white/15 bg-slate-950 text-slate-400"
+                }`}
+              >
+                {enableSafarGuard
+                  ? "Auto-Alert Relative ON (QR/Breeze)"
+                  : "Auto-Alert Relative OFF"}
               </button>
             </div>
 
@@ -468,6 +552,44 @@ export default function ConductorPosPage() {
               </p>
             </div>
           </div>
+
+          {busSharedTrips.length > 0 && (
+            <div className="rounded-2xl border border-cyan-500/30 bg-slate-900/85 p-4">
+              <h2 className="mb-2.5 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-cyan-300">
+                <Radar className="h-4 w-4" aria-hidden="true" />
+                Active Safar-Guard Pickups ({busSharedTrips.length})
+              </h2>
+              <div className="space-y-2">
+                {busSharedTrips.slice(0, 4).map((st) => (
+                  <div
+                    key={st.id}
+                    className="flex items-center justify-between rounded-xl border border-white/10 bg-slate-950/75 px-3 py-2 text-xs"
+                  >
+                    <div>
+                      <p className="font-semibold text-white">
+                        {st.passengerName} → {st.destinationStop}
+                      </p>
+                      <p className="font-mono text-[10px] text-slate-400">
+                        {st.status}
+                        {st.guardianReply
+                          ? ` • Guardian: ${st.guardianReply}`
+                          : ""}
+                      </p>
+                    </div>
+                    <Link
+                      href={`/track/${st.id}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 rounded-lg bg-cyan-500/20 px-2 py-1 font-mono text-[10px] font-bold text-cyan-200 hover:bg-cyan-500/30"
+                    >
+                      <span>Track</span>
+                      <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                    </Link>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div className="rounded-2xl border border-white/10 bg-slate-900/85 p-4">
             <h2 className="mb-3 flex items-center gap-2 text-sm font-bold text-white">

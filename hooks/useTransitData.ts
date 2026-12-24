@@ -3,10 +3,12 @@
 import { useEffect, useState } from "react";
 import {
   collection,
+  doc,
+  limit,
   onSnapshot,
   orderBy,
   query,
-  limit,
+  where,
 } from "firebase/firestore";
 import { useAuth } from "@/context/AuthContext";
 import { db } from "@/lib/firebase";
@@ -14,6 +16,7 @@ import { seedIfEmpty } from "@/lib/seedData";
 import type {
   BusTelemetry,
   ChargingDepot,
+  SharedTrip,
   TicketRecord,
   TransitRoute,
 } from "@/types/transit";
@@ -31,14 +34,15 @@ export function useBuses(): CollectionState<BusTelemetry> {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!firebaseUser) return;
     let active = true;
 
-    void seedIfEmpty().catch((err) => {
-      if (active) {
-        setError(err instanceof Error ? err.message : "Seed error");
-      }
-    });
+    if (firebaseUser) {
+      void seedIfEmpty().catch((err) => {
+        if (active) {
+          setError(err instanceof Error ? err.message : "Seed error");
+        }
+      });
+    }
 
     const unsubscribe = onSnapshot(
       collection(db, "buses"),
@@ -74,14 +78,15 @@ export function useRoutes(): CollectionState<TransitRoute> {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!firebaseUser) return;
     let active = true;
 
-    void seedIfEmpty().catch((err) => {
-      if (active) {
-        setError(err instanceof Error ? err.message : "Seed error");
-      }
-    });
+    if (firebaseUser) {
+      void seedIfEmpty().catch((err) => {
+        if (active) {
+          setError(err instanceof Error ? err.message : "Seed error");
+        }
+      });
+    }
 
     const unsubscribe = onSnapshot(
       collection(db, "routes"),
@@ -117,14 +122,15 @@ export function useDepots(): CollectionState<ChargingDepot> {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!firebaseUser) return;
     let active = true;
 
-    void seedIfEmpty().catch((err) => {
-      if (active) {
-        setError(err instanceof Error ? err.message : "Seed error");
-      }
-    });
+    if (firebaseUser) {
+      void seedIfEmpty().catch((err) => {
+        if (active) {
+          setError(err instanceof Error ? err.message : "Seed error");
+        }
+      });
+    }
 
     const unsubscribe = onSnapshot(
       collection(db, "chargingDepots"),
@@ -191,4 +197,95 @@ export function useTickets(maxItems = 25): CollectionState<TicketRecord> {
   }, [firebaseUser, maxItems]);
 
   return { data, loading, error };
+}
+
+export function useSharedTrip(tripId: string | null): {
+  trip: SharedTrip | null;
+  loading: boolean;
+  error: string | null;
+} {
+  const [trip, setTrip] = useState<SharedTrip | null>(null);
+  const [loading, setLoading] = useState<boolean>(Boolean(tripId));
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!tripId) {
+      setTrip(null);
+      setLoading(false);
+      setError(null);
+      return;
+    }
+
+    let active = true;
+    setLoading(true);
+
+    const unsubscribe = onSnapshot(
+      doc(db, "sharedTrips", tripId),
+      (snap) => {
+        if (!active) return;
+        setTrip(snap.exists() ? (snap.data() as SharedTrip) : null);
+        setLoading(false);
+        setError(null);
+      },
+      (err) => {
+        if (!active) return;
+        setError(err.message);
+        setLoading(false);
+      }
+    );
+
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [tripId]);
+
+  return { trip, loading, error };
+}
+
+export function useBusSharedTrips(busId?: string): {
+  data: SharedTrip[];
+  loading: boolean;
+} {
+  const [data, setData] = useState<SharedTrip[]>([]);
+  const [loading, setLoading] = useState<boolean>(Boolean(busId));
+
+  useEffect(() => {
+    if (!busId) {
+      setData([]);
+      setLoading(false);
+      return;
+    }
+
+    let active = true;
+    setLoading(true);
+
+    const q = query(
+      collection(db, "sharedTrips"),
+      where("busId", "==", busId)
+    );
+
+    const unsubscribe = onSnapshot(
+      q,
+      (snapshot) => {
+        if (!active) return;
+        const rows = snapshot.docs
+          .map((d) => d.data() as SharedTrip)
+          .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+        setData(rows);
+        setLoading(false);
+      },
+      () => {
+        if (!active) return;
+        setLoading(false);
+      }
+    );
+
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [busId]);
+
+  return { data, loading };
 }

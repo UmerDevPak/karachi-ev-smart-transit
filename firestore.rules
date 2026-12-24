@@ -9,12 +9,18 @@ rules_version = '2';
 //
 // Security & Hackathon Live Judging Policy:
 //   - Default deny on all unmatched paths (`match /{document=**}`).
-//   - All client reads require Firebase Authentication (`request.auth != null`),
-//     supporting Email/Password and 1-click Anonymous Guest Judge sessions.
-//   - Note on PII / Users: For live hackathon judging, authenticated reads are
-//     enabled across `users`, `buses`, `routes`, `chargingDepots`, and `tickets`.
-//     Before production rollout, restrict `users/{uid}` reads to `isOwner(uid) || isDepotAdmin()`
-//     and separate public crew metadata from private PII.
+//   - Public zero-login reads (`allow read: if true`) are explicitly enabled on
+//     non-PII transit telemetry collections (`buses`, `routes`, `chargingDepots`)
+//     and `sharedTrips` to power zero-login Safar-Guard live relative tracking
+//     on `/track/[tripId]`.
+//   - `users/{uid}` and `tickets/{ticketId}` remain strictly authenticated-only
+//     (`allow read: if isAuthenticated()`).
+//   - Note on PII / Users & Public Tracking: For live hackathon judging,
+//     authenticated reads are enabled on `users` and `tickets`, and zero-login
+//     read/create/update are enabled on `sharedTrips`. Before production rollout,
+//     restrict `users/{uid}` reads to `isOwner(uid) || isDepotAdmin()`, separate
+//     public crew metadata from private PII, and harden `sharedTrips` (e.g., disable
+//     public `list`, require auth on `create`, and gate updates via capability tokens).
 //   - All writes enforce strict schema validation (Validator Function Pattern on
 //     BOTH `create` and `update`), explicit field allowlists, type safety, string/list
 //     size limits, numeric range bounds, enum checks, and immutable field protection.
@@ -110,6 +116,20 @@ rules_version = '2';
 //   - breezeCardId: string (optional, 4..64 chars)
 //   - status: string (required, in ['issued', 'validated', 'synced', 'voided'])
 //   - issuedAt: string | timestamp (required, immutable, ISO-8601 <= 40 chars or timestamp)
+//
+// Collection: sharedTrips/{tripId} (SharedTrip — Safar-Guard Live Relative Pickup Radar)
+//   - id: string (required, immutable, == tripId, 1..64 chars)
+//   - busId: string (required, immutable, 1..64 chars)
+//   - routeId: string (required, immutable, in ['EV-1', 'EV-2', 'EV-3', 'EV-4', 'EV-5'])
+//   - passengerName: string (required, immutable, 1..80 chars)
+//   - guardianName: string (required, immutable, 1..80 chars)
+//   - boardingStop: string (required, immutable, 1..120 chars)
+//   - destinationStop: string (required, immutable, 1..120 chars)
+//   - destinationStopIndex: int (required, immutable, 0..200)
+//   - status: string (required, in ['aboard', 'approaching_pickup', 'arrived', 'picked_up'])
+//   - guardianReply: string (optional, in ['on_my_way', 'waiting_at_stop', 'delayed_3m'])
+//   - createdAt: string | timestamp (required, immutable, ISO-8601 <= 40 chars or timestamp)
+//   - updatedAt: string | timestamp (required, ISO-8601 <= 40 chars or timestamp)
 //
 // ===============================================================
 
@@ -491,6 +511,51 @@ service cloud.firestore {
       return resource.data.status != 'voided' || request.resource.data.status == 'voided';
     }
 
+    function isValidSharedTrip(data, tripId) {
+      return hasRequiredFields([
+               'id',
+               'busId',
+               'routeId',
+               'passengerName',
+               'guardianName',
+               'boardingStop',
+               'destinationStop',
+               'destinationStopIndex',
+               'status',
+               'createdAt',
+               'updatedAt'
+             ]) &&
+             hasOnlyAllowedFields([
+               'id',
+               'busId',
+               'routeId',
+               'passengerName',
+               'guardianName',
+               'boardingStop',
+               'destinationStop',
+               'destinationStopIndex',
+               'status',
+               'guardianReply',
+               'createdAt',
+               'updatedAt'
+             ]) &&
+             isValidString(data.id, 1, 64) &&
+             data.id == tripId &&
+             isValidString(data.busId, 1, 64) &&
+             isValidRouteId(data.routeId) &&
+             isValidString(data.passengerName, 1, 80) &&
+             isValidString(data.guardianName, 1, 80) &&
+             isValidString(data.boardingStop, 1, 120) &&
+             isValidString(data.destinationStop, 1, 120) &&
+             data.destinationStopIndex is int &&
+             data.destinationStopIndex >= 0 &&
+             data.destinationStopIndex <= 200 &&
+             data.status in ['aboard', 'approaching_pickup', 'arrived', 'picked_up'] &&
+             (!('guardianReply' in data) || data.guardianReply in ['on_my_way', 'waiting_at_stop', 'delayed_3m']) &&
+             isValidDateValue(data.createdAt) &&
+             isValidDateValue(data.updatedAt);
+    }
+
     // ===============================================================
     // Collection Rules
     // ===============================================================
@@ -516,9 +581,9 @@ service cloud.firestore {
       allow delete: if isDepotAdmin();
     }
 
-    // Real-time EV bus telemetry
+    // Real-time EV bus telemetry (public transit telemetry for live map & /track/[tripId])
     match /buses/{busId} {
-      allow read: if isAuthenticated();
+      allow read: if true;
 
       allow create: if (hasRole(['driver', 'depot_admin']) || isGuestJudge()) &&
                        isValidBusTelemetry(request.resource.data, busId);
@@ -533,9 +598,9 @@ service cloud.firestore {
       allow delete: if isDepotAdmin();
     }
 
-    // Canonical Karachi Peoples Bus EV routes (EV-1..EV-5)
+    // Canonical Karachi Peoples Bus EV routes (EV-1..EV-5; public transit metadata)
     match /routes/{routeId} {
-      allow read: if isAuthenticated();
+      allow read: if true;
 
       allow create: if (isDepotAdmin() || isGuestJudge()) &&
                        isValidTransitRoute(request.resource.data, routeId);
@@ -547,9 +612,9 @@ service cloud.firestore {
       allow delete: if isDepotAdmin();
     }
 
-    // Charging depots, grid voltage, and solar reserve
+    // Charging depots, grid voltage, and solar reserve (public transit telemetry)
     match /chargingDepots/{depotId} {
-      allow read: if isAuthenticated();
+      allow read: if true;
 
       allow create: if (isDepotAdmin() || isGuestJudge()) &&
                        isValidChargingDepot(request.resource.data, depotId);
@@ -592,6 +657,28 @@ service cloud.firestore {
 
       // Preserve ticket audit trail; void tickets via status update instead of deletion.
       allow delete: if false;
+    }
+
+    // Safar-Guard Live Relative Pickup Radar (zero-login tracking on /track/[tripId])
+    match /sharedTrips/{tripId} {
+      allow read: if true;
+
+      allow create: if isValidSharedTrip(request.resource.data, tripId);
+
+      allow update: if isValidSharedTrip(request.resource.data, tripId) &&
+                       areImmutableFieldsUnchanged([
+                         'id',
+                         'busId',
+                         'routeId',
+                         'passengerName',
+                         'guardianName',
+                         'boardingStop',
+                         'destinationStop',
+                         'destinationStopIndex',
+                         'createdAt'
+                       ]);
+
+      allow delete: if isDepotAdmin();
     }
 
     // Default deny all other paths
